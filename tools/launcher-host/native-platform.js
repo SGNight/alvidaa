@@ -1,6 +1,8 @@
 /* Native VIDAA data adapter. No browser/bridge transport.
- * Not wired into the installed N02 module: see FREE-MY-TV-NATIVE-PORT.md.
- * Contracts are source-verified; hardware validation is still required.
+ * This is the adapter the native Homes read the TV through: it asks the
+ * vendor's own app-service and all-inputs modules for the lists, and it
+ * tells the component when they change. The contracts are source-verified
+ * against the vendor bundle; the hardware behaviour is in the findings.
  */
 (function (root) {
   "use strict";
@@ -99,6 +101,18 @@
         return sdk.apc.start({ name: app.appName || "", appId: app.appId,
           url: app.url || "", storeType: app.storeType,
           startMethod: sdk.apc.CMDMETHOD.REMOTECONTROL, typeCode: "600002" });
+      },
+      // The vendor's own uninstall, the call the stock Home makes when the
+      // owner takes an app away from it (the app entrance's remove button:
+      // invoke("removeOneAppByLauncher", {appId, url}) - the argument is the
+      // APP, not a bare id, and the url is part of it). The app service
+      // owns the store checks; nothing here bypasses them.
+      removeApp: function (app) {
+        if (!app || app.appId == null) throw new Error("No app to remove");
+        return sdk.me.req("app-service").invoke("removeOneAppByLauncher", {
+          appId: String(app.appId),
+          url: app.url || ""
+        });
       },
       changeSource: function (sourceId) {
         var validId = (typeof sourceId === "string" && sourceId.trim() !== "") ||
