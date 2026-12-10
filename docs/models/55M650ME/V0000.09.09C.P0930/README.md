@@ -175,6 +175,15 @@ not come back after the workstation rebooted — what was retired on the unit
 and the traps it took to see it — is in
 [findings/25-the-network-error-and-the-lane-retirement.md](findings/25-the-network-error-and-the-lane-retirement.md).
 
+The **clock and the timezone** — that the TV's home screen showed the wall
+clock an hour ahead of the workstation's because the factory timezone file is
+the **Myanmar-market** one (BURT, UTC+06:30) and not because the clock was
+wrong (the UTC clock was exact to the second), that **NTP cannot fix an
+offset** but keeps the clock honest all the same, and that the zone is now
+**detected from the TV's own public IP** (the keyless `ipapi.is` answer is a
+flat JSON with one `timezone` field, and the TV's own zoneinfo file is put in
+place) with a daily lookup budget so the API is never leaned on — is in
+[findings/26-the-clock-and-the-timezone.md](findings/26-the-clock-and-the-timezone.md).
 The **TV at idle** — what the vendor's services and our own daemons cost,
 the two leftover app processes that were eating more CPU than the engine
 and the 152MB they held, the services that are not to be touched, and the

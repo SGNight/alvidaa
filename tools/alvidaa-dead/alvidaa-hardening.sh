@@ -47,6 +47,16 @@
 #     takes over a stale one.  Deleting it first threw that guard away and
 #     left the health check without a pid.
 #
+# v8 (2026-12-10): the clock and the timezone.
+#   - the timezone is detected from the TV's own public IP, not hardcoded:
+#     this set ships the Myanmar-market zone (BURT +06:30), so the wall
+#     clock was an hour ahead of the workstation's.  tv-timezone.sh asks
+#     ipapi.is for the zone of the TV's own address and puts the TV's own
+#     zoneinfo file in place.  The API is rationed: the script counts its
+#     lookups and stops at 25 a day, under the anonymous tier's 30.
+#   - the clock is kept honest with NTP: busybox has an ntpd applet, and
+#     one sync an hour from time.google.com is enough.
+#
 # v7 (2026-12-10): the timezone.
 #   - the factory timezone file is the Myanmar-market one (BURT, +06:30),
 #     so the TV's clock was an hour ahead of the workstation's.  The file
@@ -69,8 +79,6 @@ RESOLV=$BASE/etc/resolv.conf
 SU_PORT=2323
 SU_CMD_PORT=2324
 SU_LAN_FALLBACK=192.168.0.0/24
-TZFILE=$BASE/etc/localtime
-TZ_SRC=/usr/share/zoneinfo/Asia/Kolkata
 DNS_DIR=$BASE/vidaa-adblocker
 MAP=/APPS/domain/domain_list.json
 MAP_PATCH=$DNS_DIR/domain_list.patched.json
@@ -140,18 +148,26 @@ while [ 1 = 1 ]; do
     fi
   fi
 
-  # --- the timezone: the factory file is the Myanmar-market one ---
-  # This set ships with /var/local/etc/localtime = Asia/Yangon (BURT,
-  # +06:30) - the TV was sold for that market.  The owner keeps it on the
-  # same wall clock as the workstation (Asia/Kolkata, +05:30).  The file
-  # lives on the persistent partition, so it survives a reboot, but the
-  # vendor's settings service can put the factory one back - so it is
-  # re-applied here, the same way the resolver is.
-  if [ -f $TZ_SRC ] && [ -f $TZFILE ]; then
-    A=$(md5sum $TZFILE 2>/dev/null); A=${A%% *}
-    B=$(md5sum $TZ_SRC 2>/dev/null); B=${B%% *}
-    if [ "$A" != "$B" ]; then
-      cat $TZ_SRC > $TZFILE 2>>$LOG && echo "timezone reset to Asia/Kolkata" >> $LOG
+  # --- the timezone ---
+  # The zone is detected from the TV's own public IP (tv-timezone.sh) and
+  # re-applied when the vendor's settings service puts the factory file
+  # back.  The detection needs the network, so the script only makes it
+  # while the zone is still unknown - this loop never talks to the API.
+  if [ -x $BASE/tv-timezone.sh ]; then
+    sh $BASE/tv-timezone.sh ensure >> $LOG 2>&1
+  fi
+
+  # --- the clock ---
+  # The vendor's cloud sets the clock at boot and it has been exact, but
+  # the TV does not have to depend on that.  busybox has an ntpd applet:
+  # -q sets the clock once and quits.  One sync an hour is plenty, and
+  # the marker file keeps it to that.
+  if [ -x /usr/local/bin/busybox ]; then
+    NOW=$(date +%s)
+    LAST=$(cat $BASE/etc/.ntp-last 2>/dev/null)
+    case "$LAST" in ''|*[!0-9]*) LAST=0 ;; esac
+    if [ $((NOW - LAST)) -ge 3600 ]; then
+      /usr/local/bin/busybox ntpd -q -p time.google.com >> $LOG 2>&1 && echo $NOW > $BASE/etc/.ntp-last
     fi
   fi
 
