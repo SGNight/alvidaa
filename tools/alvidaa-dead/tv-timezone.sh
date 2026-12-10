@@ -84,9 +84,14 @@ apply_zone() {
 detect_zone() {
   body=$ETC/.tz-body
   rm -f $body
-  printf 'GET /?q= HTTP/1.1\r\nHost: %s\r\nUser-Agent: alvidaa-tz\r\nAccept: application/json\r\nConnection: close\r\n\r\n' "$API_HOST" \
+  # The keyless answer in its text format: one "key: value" per line, so the
+  # zone is one sed away and no JSON parser is needed.
+  printf 'GET /?q=&format=text HTTP/1.1\r\nHost: %s\r\nUser-Agent: alvidaa-tz\r\n' \
+    "Accept: text/plain\r\nConnection: close\r\n\r\n" \
     | $SSL s_client -quiet -connect $API_HOST:443 -servername $API_HOST 2>/dev/null > $body
-  zone=$(sed -n 's/.*"timezone"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' $body | head -n 1)
+  # The character class keeps the zone name and drops the CR at the end of
+  # the line - the answer comes back with CRLF line endings.
+  zone=$(sed -n 's/^timezone:[[:space:]]*\([A-Za-z_+/-]*\).*/\1/p' $body | head -n 1)
   rm -f $body
   case "$zone" in
     */*) echo "$zone" ;;
