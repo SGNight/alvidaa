@@ -86,8 +86,9 @@ detect_zone() {
   rm -f $body
   # The keyless answer in its text format: one "key: value" per line, so the
   # zone is one sed away and no JSON parser is needed.
-  printf 'GET /?q=&format=text HTTP/1.1\r\nHost: %s\r\nUser-Agent: alvidaa-tz\r\n' \
-    "Accept: text/plain\r\nConnection: close\r\n\r\n" \
+  # One format string, one argument: printf reuses the format for every
+  # argument, so a second string would be sent as a second request.
+  printf 'GET /?q=&format=text HTTP/1.1\r\nHost: %s\r\nUser-Agent: alvidaa-tz\r\nAccept: text/plain\r\nConnection: close\r\n\r\n' "$API_HOST" \
     | $SSL s_client -quiet -connect $API_HOST:443 -servername $API_HOST 2>/dev/null > $body
   # The character class keeps the zone name and drops the CR at the end of
   # the line - the answer comes back with CRLF line endings.
