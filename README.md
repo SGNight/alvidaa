@@ -2,7 +2,7 @@
 
 ![The alvidaa native launcher on a Toshiba 55M650ME — the wallpaper across the whole screen, the network pill, the clock, and the app row along the bottom, captured from the TV itself](docs/models/55M650ME/V0000.09.09C.P0930/img/tvos-desktop.jpg)
 
-**[Docs site](https://carteakey.github.io/alvidaa/)** · **[Latest release (`v3.3`)](https://github.com/carteakey/alvidaa/releases/tag/v3.3)** · **[Tested models (<!-- COUNT:BUILDS -->43<!-- /COUNT:BUILDS --> builds / <!-- COUNT:GUIDES -->42<!-- /COUNT:GUIDES --> guides)](#tested-models)** · **[Security & disclosure](SECURITY.md)** · **[Publication policy](docs/DISCLOSURE.md)**
+**[Docs site](https://carteakey.github.io/alvidaa/)** · **[Latest release (`v3.3`)](https://github.com/carteakey/alvidaa/releases/tag/v3.3)** · **[Tested models (<!-- COUNT:BUILDS -->44<!-- /COUNT:BUILDS --> builds / <!-- COUNT:GUIDES -->43<!-- /COUNT:GUIDES --> guides)](#tested-models)** · **[Security & disclosure](SECURITY.md)** · **[Publication policy](docs/DISCLOSURE.md)**
 
 Every Hisense **VIDAA** TV boots to sponsored tiles and recommendations — **alvidaa gives you the screen back** with a clock, live HDMI inputs, and your real apps. LAN-local, own-TV-only, and reversible (for VIDAA sets, not Android/Google TV).
 
@@ -112,7 +112,7 @@ Newer `09.09` / `09.60` / `09.62` builds use different paths (such as `basic/fet
 | `vidaa-adblocker/` | On-TV DNS filter — **its own project now** ([SGNight/vidaa-adblocker](https://github.com/SGNight/vidaa-adblocker)) — it carries the ad/telemetry policy it enforces |
 | `tools/homebrew/` | [VIDAA Homebrew Channel](tools/homebrew/README.md) — hash-verified, reversible app tiles, native binaries & daemons (`homebrew.py` + `catalog.json`) |
 | `backends/directfb-launcher/` | Lane 4 (experimental) standalone C++/GLES3 DirectFB launcher, C++ supervisor, and offline software-TV emulator |
-| `docs/models/<Model>/<FW>/` | **<!-- COUNT:GUIDES -->42<!-- /COUNT:GUIDES --> model- and firmware-specific guides**, evidence, and modding notes |
+| `docs/models/<Model>/<FW>/` | **<!-- COUNT:GUIDES -->43<!-- /COUNT:GUIDES --> model- and firmware-specific guides**, evidence, and modding notes |
 | `docs/research/` | `inventory.json`, `exploits.json`, [TESTED-MODELS.md](docs/research/TESTED-MODELS.md), [EXPLOITS.md](docs/research/EXPLOITS.md), and the patched-firmware playbook |
 | `docs/launcher/` | Deployment guides, lane architecture ([LANES.md](docs/launcher/LANES.md)), and Android launcher comparisons |
 | `docs/project/` | [STORY.md](docs/project/STORY.md) and the AI prompt ladder ([HACK-YOUR-OWN.md](docs/project/HACK-YOUR-OWN.md)) |
@@ -170,6 +170,7 @@ Compact scan — model / firmware / launcher / root / reporter. The full table w
 | VS1140FE2_0407 | V0000.09.09R.Q0107 | untested | achieved | [@jasimancas](https://github.com/jasimancas) |
 | 43Q60QUV | V0000.09.60L.Q0623 (43Q60QUV) | working | achieved | [@lhenr1que](https://github.com/lhenr1que) |
 | 55M650ME | V0000.09.09C.P0930 (55M650ME) | working | achieved | [@Ni8](https://github.com/Ni8) |
+| 43E70QEVS | V0000.09.60W.Q0612 (43E70QEVS) | working | untested | [@SayanthD](https://github.com/SayanthD) |
 <!-- INVENTORY:END -->
 
 **Report yours by PR, not issue** — run `python3 scripts/report.py` (or add a row to [inventory.json](docs/research/inventory.json) and run `scripts/gen-inventory.py`). Model report PRs are **docs + JSON only** (`./scripts/check.sh` enforces this).

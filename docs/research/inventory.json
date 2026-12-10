@@ -1294,6 +1294,29 @@
         "devtools_forge": "Not tested.",
         "root": "ACHIEVED and verified on the owner unit 2026-12-08. The stock rc.local runs /var/local/otaTest.sh as uid 0; the hook was staged through the mode-6 file bridge and ran after a power cycle (TV report: uptime 45.17 s, proof bytes 5211, root true). Over the channel: Uid 0 0 0 0, CapEff 0000003fffffffff, Seccomp 0, /bin/sh -> /openbox/bin/bash. Three channels: reverse /bin/sh over bash /dev/tcp to the owner host, a file-bridge command slot with a completion-token marker, and the vidaa-su daemon (static armv7 musl Rust) on TCP 2323, LAN-scoped. Persistence: the hook re-pins the resolver and re-applies the iptables rules at every boot, because iptables is RAM-only and the DHCP client rewrites resolv.conf. transport_protocol is still unread on this unit (its dd.xml carries no such field); pairing remains untested (mTLS, missing CN=VidaaAppAndroidV01 cert)."
       }
+    },
+    {
+      "id": "V0000.09.60W.Q0612 (43E70QEVS)",
+      "model": "43E70QEVS (retail 43Q6Q)",
+      "region": "IND / EM_C",
+      "soc": "MediaTek MTK9603",
+      "vidaa_os": "U09.60",
+      "transport_protocol": "3290",
+      "browser": "Chromium 111.5563.5.1 \"Odin\" (armv7l, UA VIDAA/9.0)",
+      "build_date": "?",
+      "tested_by": [
+        "gh:SayanthD"
+      ],
+      "capabilities": {
+        "pairing": "working",
+        "launcher": "working",
+        "file_bridge_traversal": "untested",
+        "file_bridge_write": "blocked",
+        "identity_gate": "untested",
+        "euladpp_untar": "untested",
+        "root": "untested",
+        "notes": "Retail 43Q6Q (IND / EM_C); read-only fingerprint returned model 43E70QEVS, serial type 43E7QE, firmware V0000.09.60W.Q0612, chipset MTK9603, VIDAA U09.60, API 3.0.1, panel 3840x2160, Chromium 111 Odin armv7l; SSDP (:18400/MediaServer/rendererdevicedesc.xml) reports transport_protocol=3290, region=6; :3366/dd.xml reports modelName 43E7QE. Pairing with TV Wi-Fi MAC + external Lane 1 launcher (/api/open, /ws, icons) verified. Direct HiUtils fileWrite / INSTALL AS APP returned 503 'client request permission check error, please check appconfig'; http://localhost:9009 returned 503 sdkVersion 1.5.0, wss://localhost:9888 open. basic/fetcher write + FaaS exec as uid 314 verified (/APPS/websdk/ existed with only hasgamehub.json; Appinfo.json absent ENOENT until created as uid 314, chmod 664 -> Home tile verified working after cold reboot). Root not attempted."
+      }
     }
   ]
 }
