@@ -108,8 +108,6 @@ Newer `09.09` / `09.60` / `09.62` builds use different paths (such as `basic/fet
 | --- | --- |
 | `launcher/`, `server/`, `bridge/` | No-root web launcher, Python MQTT server, and Go loopback bridge |
 | `tools/launcher-host/` | Lane 3 native Home scaffold (`native-alvidaa`, `Free My TV`, rollback & verification) |
-| `vidaa-su/` | On-TV root daemon + adb-shaped client — **its own project now** — root shell (2323) and command lane (2324): exec, pull, push, reboot, launch |
-| `vidaa-adblocker/` | On-TV DNS filter — **its own project now** ([SGNight/vidaa-adblocker](https://github.com/SGNight/vidaa-adblocker)) — it carries the ad/telemetry policy it enforces |
 | `tools/homebrew/` | [VIDAA Homebrew Channel](tools/homebrew/README.md) — hash-verified, reversible app tiles, native binaries & daemons (`homebrew.py` + `catalog.json`) |
 | `backends/directfb-launcher/` | Lane 4 (experimental) standalone C++/GLES3 DirectFB launcher, C++ supervisor, and offline software-TV emulator |
 | `docs/models/<Model>/<FW>/` | **<!-- COUNT:GUIDES -->43<!-- /COUNT:GUIDES --> model- and firmware-specific guides**, evidence, and modding notes |

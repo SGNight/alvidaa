@@ -42,8 +42,6 @@ Two lanes share one TV:
 | `server/pair.py` | the 2024 pairing handshake (cert + dynamic credentials) |
 | `server/tv` | root one-shot/interactive wrapper over dropbear (PATH-fixed) |
 | `bridge/` | on-TV Go daemon: loopback HTTP + WS + local MQTT session (see `bridge/README.md`) |
-| `vidaa-su/` | on-TV root daemon + adb-shaped client: root shell (2323) and command lane (2324) — **its own project** (`~/vidaa-su`) |
-| `vidaa-adblocker/` | on-TV DNS filter for the ad/telemetry policy, plus the merge tool and allowlist that combine it with an upstream list — **its own project** ([SGNight/vidaa-adblocker](https://github.com/SGNight/vidaa-adblocker), `~/vidaa-adblocker`) |
 | `tools/launcher-host/root-channel.cjs` | the SSH-free host lane for TVs with no dropbear: `--transport su` (see `tools/launcher-host/SU-TRANSPORT.md`) |
 | `tools/launcher-host/native-tvos.js` | the tvOS-shaped Home variant (lane 3): the app row on top (half-size plates, scrolling sideways, ending in the *All Apps* and *Settings* doors), the inputs as a quiet scrolling line under it, a network indicator, no top menu bar — see findings 10 |
 | `launcher/recon.html` | the probe page pattern (v1–v8 in git history) |
