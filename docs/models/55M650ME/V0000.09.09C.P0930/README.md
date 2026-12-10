@@ -1,6 +1,6 @@
 # 55M650ME — V0000.09.09C.P0930 (VIDAA U09.09) — fingerprint + write proof
 
-![The 55M650ME running the alvidaa native Home: the wallpaper across the whole screen, the network pill, the clock, and the app row along the bottom](img/tvos-desktop.jpg)
+![The 55M650ME running the alvidaa native Home: the wallpaper across the whole screen, the network pill with the address painted out, the clock, and the app row along the bottom](img/tvos-desktop.jpg)
 
 **Status (2026-12-08, later the same day):** fingerprint, bridge read/write
 primitives, the **root chain**, the **firmware dump** and the **resolver

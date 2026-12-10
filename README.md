@@ -1,6 +1,6 @@
 # alvidaa 👋
 
-![The alvidaa native launcher on a Toshiba 55M650ME — the wallpaper across the whole screen, the network pill, the clock, and the app row along the bottom, captured from the TV itself](docs/models/55M650ME/V0000.09.09C.P0930/img/tvos-desktop.jpg)
+![The alvidaa native launcher on a Toshiba 55M650ME — the wallpaper across the whole screen, the network pill with the address painted out, the clock, and the app row along the bottom, captured from the TV itself](docs/models/55M650ME/V0000.09.09C.P0930/img/tvos-desktop.jpg)
 
 **[Docs site](https://carteakey.github.io/alvidaa/)** · **[Latest release (`v3.3`)](https://github.com/carteakey/alvidaa/releases/tag/v3.3)** · **[Tested models (<!-- COUNT:BUILDS -->44<!-- /COUNT:BUILDS --> builds / <!-- COUNT:GUIDES -->43<!-- /COUNT:GUIDES --> guides)](#tested-models)** · **[Security & disclosure](SECURITY.md)** · **[Publication policy](docs/DISCLOSURE.md)**
 
