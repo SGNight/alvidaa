@@ -165,6 +165,16 @@ that the host-side lane never re-read the policy it shares with the TV —
 what was fixed and what was left alone — is in
 [findings/24-the-dns-manager-audited.md](findings/24-the-dns-manager-audited.md).
 
+The **"network error", and the lane that caused it** — that the
+YouTube app's "network error" was **not** the DNS filter (the merged policy
+has no entry for any playback host, and the resolver answers the real video
+path while blocking the ad hosts) but the **ad lane's MITM redirect into a
+refused port on the workstation**, whose server has no service unit and did
+not come back after the workstation rebooted — what was retired on the unit
+(the mount, the CA, the app-scoped resolver, the NAT rules, the staged tree)
+and the traps it took to see it — is in
+[findings/25-the-network-error-and-the-lane-retirement.md](findings/25-the-network-error-and-the-lane-retirement.md).
+
 The **TV at idle** — what the vendor's services and our own daemons cost,
 the two leftover app processes that were eating more CPU than the engine
 and the 152MB they held, the services that are not to be touched, and the
@@ -215,8 +225,9 @@ four measure true here, and the chain has **now run on this unit**.
 | eMMC partition table | **verified** | `mmcblk0` = 3866624 blocks (~3.69 GiB), 42 partitions `mmcblk0p1`…`p42` + 6 `dm-*` (findings 04) |
 | Partition → mount map | **verified** | 19 of 42 partitions mounted; `/` = `mmcblk0p20` (squashfs), `/APPS` = `p41`, `/var/local` = `p39`, `/OAD` = `p42` (findings 05) |
 | Superwatch socket / root `ipk_install.sh` / `/var/local/etc` | **verified present** | `ENXIO` (socket), script readable with a `#!/bin/bash` shebang, dir exists — fallback lanes + rootless DNS write (findings 04) |
-| Root at boot | **achieved** | hook v3 staged at `/var/local/otaTest.sh`; runs as uid 0 every boot |
+| Root at boot | **achieved** | hook v8 staged at `/var/local/otaTest.sh`; runs as uid 0 every boot; it calls the two services' own boot files (`vidaa-su-service.sh`, `vidaa-adblocker-service.sh`) |
 | Firmware dump | **done** | 42 partitions, 3 873 572 352 bytes (3.61 GiB), sha256 per image, 183 s |
+| YouTube app "network error" | **root cause found** — the ad lane's MITM redirect to a **refused** port on the workstation, not the DNS filter; the lane is retired and playback is verified | findings 25 |
 
 ## Teardown
 
@@ -228,7 +239,8 @@ four measure true here, and the chain has **now run on this unit**.
 | iptables | `iptables -D OUTPUT …` for the four REJECT rules |
 | Domain map | restore `/var/local/alvidaa/backup/domain_list.json.orig` |
 | Native Home | `MODE=rollback` in `switch-home-55m650me.sh` restores the stock `app.js` and **clears** the JS cache — the engine regenerates it. Restoring the pristine cache instead left the vendor Home black (findings 10 §3) |
-| Bridge scratch | one **0-byte** file, `/var/local/alvidaa-tvcheck-probe.txt` (no unlink primitive exists on this bridge) |
+| Bridge scratch | none left — the 0-byte probe file was deleted from a root shell during the cutover (findings 25) |
+| Ad lane | nothing left on the TV — the bind mount over `/opt/youtube`, our CA in the app's trust store, the app-scoped resolver, the four NAT rules and the staged tree are all gone (findings 25). The **tooling stays** in `tools/alvidaa-dead/`, so the lane can be re-applied deliberately |
 | The dump | nothing on the TV — it was a read |
 | The single image | `firmware/55m650me/55m650me-V0000.09.09C.P0930.img` (gitignored) — delete freely, but it is the only copy of this unit's firmware and it carries the device identity |
 

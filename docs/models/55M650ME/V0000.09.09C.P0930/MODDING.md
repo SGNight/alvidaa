@@ -44,6 +44,21 @@ host (`192.168.0.12:5555`). Hook v3 adds a third channel: the
 TCP 2323, allowed only from `192.168.0.0/24` by an iptables ACCEPT that
 the hook re-applies at every boot.
 
+The hook on the unit is **v8** now. It starts the `vidaa-su` daemon and the
+`vidaa-adblocker` filter by their **current** names — v5 still named the
+pre-rename paths, so at every boot its own sections found neither and the
+lanes came up from the hardening loop instead. The file-bridge command slot
+is gone (its files were deleted), and the daemon's pidfile is **not** deleted
+before the launch any more: the daemon guards that itself, and deleting it
+first threw the guard away. See findings 25.
+
+The two services are started by **their own** boot files — `vidaa-su` and
+`vidaa-adblocker` each ship one (`scripts/tv-service.sh`) — and the hook
+and the hardening loop only call them. That is the `rc.local` entry the two
+projects document, in the one form this firmware allows: `/etc` is a
+read-only `squashfs`, so `rc.local` cannot be edited and the stock boot
+script only offers `/var/local/otaTest.sh`.
+
 Three traps that cost real time here:
 
 - **`grep` exits 0 on this firmware** even with no match, so never branch
@@ -72,7 +87,12 @@ The stock hook is in place and idle: `rc.local` lines 105-109 run
    another staging path.
 2. Write `/var/local/otaTest.sh` through the bridge. The canonical payload
    is [tools/otaTest-hook.sh](../../../../tools/otaTest-hook.sh) — keep the
-   installer's copy and that template in sync.
+   installer's copy and that template in sync. **That template is the 50A
+   family's hook** (dropbear, telnetd, the alvidaa-bridge); this unit has no
+   dropbear and runs its **own** hook instead — the `vidaa-su` daemon, the
+   `vidaa-adblocker` filter and the reverse channel. Every rename of those
+   two projects has to reach that file too, or the boot quietly does less
+   than its log says (findings 25).
    - It expects an **armv7 (EABI5)** static Dropbear plus a BusyBox, fetched
      over `bash /dev/tcp` from a host on the LAN. This machine currently
      has **no** `arm-linux-musleabihf` cross toolchain, so the payload has
