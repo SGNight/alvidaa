@@ -59,14 +59,13 @@ tvcollect/
 tvroot*.out
 /pub/
 
-# the YouTube ad lane (tools/alvidaa-dead): the local CA and its leaf keys
-# are generated on the bench by gen-certs.sh, and runas is built from
-# runas.rs. Neither the keys nor the armv7 binary is ever shipped.
-tools/alvidaa-dead/certs/
-tools/alvidaa-dead/runas
-tools/alvidaa-dead/relay.armv7
 
 # Apple marketing images, kept locally as design reference for the tvOS
 # Home. They are Apple assets, not ours to ship.
 docs/img/Apple-TV-app-home.jpg
 docs/img/appletv-4k_2x.webp
+
+# the 55M650ME's own findings: research notes that are not published.
+# They stay in the working tree and in the local history; the published
+# tree does not carry them, and the guide refers to them by number.
+docs/models/55M650ME/V0000.09.09C.P0930/findings/

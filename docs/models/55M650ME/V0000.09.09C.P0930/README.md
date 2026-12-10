@@ -9,7 +9,10 @@ uid 0 after a power cycle, the whole eMMC (42 partitions, 3.61 GiB) was
 dumped and hashed, the **ad/telemetry file edits are applied**, a **DNS
 filter now runs on the TV**, and the **repo's own launcher is installed as
 the TV's main launcher** (install → rollback → install all verified). See
-[findings/06-root-daemon-dns-lane-and-native-home.md](findings/06-root-daemon-dns-lane-and-native-home.md).
+finding 06 (*root daemon dns lane and native home*).
+
+> **The findings are not published.** They are kept in the working
+> tree under `findings/` and are referenced below by number and title.
 
 > **Applies to `55M650ME` (Toshiba, brand `TOSHIBA`) running
 > `V0000.09.09C.P0930`, VIDAA `U09.09`, SoC **MTK9602** (armv7l), kernel
@@ -19,15 +22,15 @@ the TV's main launcher** (install → rollback → install all verified). See
 > the inventory id qualifier.
 
 Owner-confirmed measurements live in
-[findings/01-fingerprint-and-write-proof.md](findings/01-fingerprint-and-write-proof.md) and
-[findings/04-mounts-partitions-and-lanes.md](findings/04-mounts-partitions-and-lanes.md).
+finding 01 (*fingerprint and write proof*) and
+finding 04 (*mounts partitions and lanes*).
 The root-method triage — the cited exploit-db entry, the public VIDAA
 exploit survey, and the per-method verdict for this unit — is in
-[findings/03-root-method-triage.md](findings/03-root-method-triage.md).
+finding 03 (*root method triage*).
 
 The **firmware map**, the ad/telemetry surface and the launcher-install lane
 are in
-[findings/05-firmware-map-and-debloat.md](findings/05-firmware-map-and-debloat.md),
+finding 05 (*firmware map and debloat*),
 with the machine-readable partition table in
 [firmware-map.json](firmware-map.json).
 
@@ -35,105 +38,18 @@ What was **built, applied and verified** on this unit afterwards — the DNS
 filter that runs on the TV, the debloat in place, the root daemon's
 adb-shaped command lane, the SSH-free host transport, and the native Home
 install with its rollback cycle — is in
-[findings/06-root-daemon-dns-lane-and-native-home.md](findings/06-root-daemon-dns-lane-and-native-home.md).
-
-The **DNS policy** — merging a general upstream list with the curated one,
-the allowlist that keeps the TV's own services out of it, and what a list of
-88 472 hosts costs a filter that used to walk its set linearly — is in
-[findings/07-dns-blocklist-merge-and-lookup-cost.md](findings/07-dns-blocklist-merge-and-lookup-cost.md).
-The **web engine** — starting the CEF/Odin browser by hand, its user-script
-injector, and the ad blocker it already carries — is in
-[findings/08-web-engine-and-user-script-injector.md](findings/08-web-engine-and-user-script-injector.md).
-
-The **YouTube app** — that it is a Starboard/Cobalt hosted app and not an
-Android app at all, the Cobalt trust-store rules, the RDLENGTH bug in our own
-DNS filter and the ad lane that is actually reachable — is in
-[findings/09-cobalt-hosted-app-and-ad-lane.md](findings/09-cobalt-hosted-app-and-ad-lane.md).
+finding 06 (*root daemon dns lane and native home*).
 
 The **tvOS Home variant** — the new lane-3 component built and installed on
 this unit, the two defects the switch script had (one of them an install
 lockout, one a black Home after a rollback), what the Cobalt engine can
 actually do in CSS, and this build's key map and network contract — is in
-[findings/10-tvos-home-variant-and-switch-defects.md](findings/10-tvos-home-variant-and-switch-defects.md).
+finding 10 (*tvos home variant and switch defects*).
 
 The **single firmware image** — the 42-partition dump assembled into one
 file at the device's true offsets, the contiguous layout behind it, and the
 owner-run restore lane that puts a partition back — is in
-[findings/11-single-image-and-restore-lane.md](findings/11-single-image-and-restore-lane.md).
-
-The **YouTube ad lane, rebuilt** — the TV's own DNS log showing that the app
-fetches the player API from `www.youtube.com` and never from
-`youtubei.googleapis.com`, the uid-scoped interception that keeps the
-platform's app-service out of it, the two dead lanes (the proxy switch and
-the user script), and the relay that keeps the upstream request on the TV's
-address — is in
-[findings/12-app-scoped-interception-and-the-po-token-address.md](findings/12-app-scoped-interception-and-the-po-token-address.md).
-
-The **trust store and the ad itself** — that the app's trust store is a
-hash table (our CA has to be named `cfb74bbe.0`, and the app has to be
-restarted for it to be seen), that the ad is negotiated in the **media
-session** and not in a JSON structure, what the DNS blocker can and cannot
-do, and the cache that replays the ad schedule — is in
-[findings/13-the-trust-store-is-a-hash-table-and-where-the-ad-lives.md](findings/13-the-trust-store-is-a-hash-table-and-where-the-ad-lives.md).
-
-The **call site that accepts the ad** — that the player itself asks for
-the ad in its own JavaScript, that the pattern has to survive a line
-break and the minifier's renaming, and that the app keeps its own copy of
-the bundle — is in
-[findings/14-the-ad-is-accepted-in-the-players-javascript.md](findings/14-the-ad-is-accepted-in-the-players-javascript.md).
-**Its premise about the patch is wrong and it says so**: the patch *is*
-applied to the live bundle (the minifier renamed the function, the
-patch does not care about names) — what never fired was the *diagnostic
-beacon*, which was wired to the old function name.
-
-The **app manager's command pipe, the launch wall and where the ad
-really comes from** — the pipe the platform reads app commands from
-and its format, why the app cannot be started from the host yet, that
-the host can drive the TV's keys, and the measurement that the ad is
-inserted by the server for the TV client and disappears for a client
-that is not monetised — is in
-[findings/15-the-app-managers-fifo-and-where-the-ad-really-comes-from.md](findings/15-the-app-managers-fifo-and-where-the-ad-really-comes-from.md).
-
-The **app after a reboot, and the player answer with no ad in it** —
-what wedged the app manager, how the app is started from the host, and
-the measurement that the ad is not in the answer the app plays from — is
-in
-[findings/16-the-app-runs-after-a-reboot-and-the-player-answer-has-no-ad.md](findings/16-the-app-runs-after-a-reboot-and-the-player-answer-has-no-ad.md).
-
-The **ad's URL** — the pre-roll named and dated, the twelve creatives
-one session played, the media URL of the ad the app served, and the
-proof that the ad and the content are the same kind of bytes on the
-same CDN — is in
-[findings/18-the-ad-url-and-what-is-in-the-manifest.md](findings/18-the-ad-url-and-what-is-in-the-manifest.md).
-
-The **session the app plays from, and the limits of the strip** — that the
-app takes its media session from the **HTML preload page**, that the
-ad parameters and the client declaration are **not** the lever (both
-measured), and that the pre-roll is negotiated by the media server in
-the **manifest on googlevideo** — is in
-[findings/19-the-session-comes-from-the-preload-page.md](findings/19-the-session-comes-from-the-preload-page.md).
-
-The **two TLS stacks and the googlevideo wall** — that the app speaks
-**two** TLS stacks (the Cobalt/Chromium one for the page and the API,
-the vendor's libcurl + OpenSSL 1.1.1 one for the media), that this
-firmware has **no OpenSSL CA store at all** and how the lane hands the
-media stack one (`SSL_CERT_FILE` + a bundle of the stock roots and our
-CA), the on-device proof that the trust path works, and the wall that
-does not move — the media clients refuse our leaf anyway — is in
-[findings/20-two-tls-stacks-and-the-googlevideo-wall.md](findings/20-two-tls-stacks-and-the-googlevideo-wall.md).
-**The googlevideo lane was rolled back and the simple DNS blocking is
-the delivered state.**  The owner confirmed it on the unit: playback is
-normal again and the pre-roll plays - the DNS lane takes the ad outbound
-reporting away, not the ad (finding 20 section 6).
-
-The **ad hosts the app asks for, and the policy that follows** — that
-the app-scoped resolver's log names exactly six ad hosts, that the
-curated policy now covers all six by two **domain** rules (so the app
-needs no separate ad list any more, and both resolvers read one policy
-file), that the resolvers' logs were growing at 2 MB a day into a
-partition with 106 MB free, and that the daemon now caps its own log at
-256 KB — is in
-[findings/21-the-ad-hosts-the-app-asks-for-and-the-policy-that-follows.md](findings/21-the-ad-hosts-the-app-asks-for-and-the-policy-that-follows.md).
+finding 11 (*single image and restore lane*).
 
 The **wider tier and what it costs** — that the hagezi `pro` tier
 (230 791 hosts) answers at the **same 0.750 ms of CPU per query** as
@@ -142,7 +58,7 @@ it), that the tier costs 9.4 MB of RSS and 730 ms of parse instead,
 and that the parse no longer stops the resolver (it happened under the
 write lock: a DNS query waited **1.297 s** for it; now it is built
 outside the lock) — is in
-[findings/22-the-pro-tier-and-what-it-costs.md](findings/22-the-pro-tier-and-what-it-costs.md).
+finding 22 (*the pro tier and what it costs*).
 
 The **VIDAA vendor list** — that the blocklist made for VIDAA (the
 ipanalytics Hisense-VIDAA-DNS-Clean-TV-Blocklist, 148 hosts) is
@@ -154,7 +70,7 @@ of its hosts are services** on other models by this repo's own findings
 and are subtracted, and that the mirrors of the TV's own services (the
 store, the accounts, the voice, the launcher, the messaging) are
 protected as well — is in
-[findings/23-the-vidaa-list-and-what-it-changes.md](findings/23-the-vidaa-list-and-what-it-changes.md).
+finding 23 (*the vidaa list and what it changes*).
 
 The **DNS manager, audited** — that a blocked host got `::` for AAAA
 while the host-side lane and the redirect path answered NODATA, that a
@@ -163,17 +79,7 @@ command-line redirect died with the first reload), that any peer on the
 LAN could answer a query, that the query threads were unbounded, and
 that the host-side lane never re-read the policy it shares with the TV —
 what was fixed and what was left alone — is in
-[findings/24-the-dns-manager-audited.md](findings/24-the-dns-manager-audited.md).
-
-The **"network error", and the lane that caused it** — that the
-YouTube app's "network error" was **not** the DNS filter (the merged policy
-has no entry for any playback host, and the resolver answers the real video
-path while blocking the ad hosts) but the **ad lane's MITM redirect into a
-refused port on the workstation**, whose server has no service unit and did
-not come back after the workstation rebooted — what was retired on the unit
-(the mount, the CA, the app-scoped resolver, the NAT rules, the staged tree)
-and the traps it took to see it — is in
-[findings/25-the-network-error-and-the-lane-retirement.md](findings/25-the-network-error-and-the-lane-retirement.md).
+finding 24 (*the dns manager audited*).
 
 The **clock and the timezone** — that the TV's home screen showed the wall
 clock an hour ahead of the workstation's because the factory timezone file is
@@ -183,7 +89,7 @@ offset** but keeps the clock honest all the same, and that the zone is now
 **detected from the TV's own public IP** (the keyless `ipapi.is` answer is a
 flat JSON with one `timezone` field, and the TV's own zoneinfo file is put in
 place) with a daily lookup budget so the API is never leaned on — is in
-[findings/26-the-clock-and-the-timezone.md](findings/26-the-clock-and-the-timezone.md).
+finding 26 (*the clock and the timezone*).
 The **Home's clock** — that the Home screen was an hour out even after the
 system zone was right, because it read the **vendor SDK's** clock, which
 answers with the TV's **market** zone (Myanmar, +06:30) stamped as if it
@@ -191,12 +97,12 @@ were UTC, while the engine's own Date follows the system zone; that busybox's
 `ntpd -q` returns *without* setting the clock, so the sync runs the form that
 does, detached and capped; and how the Home's source is bundled, swapped and
 measured — is in
-[findings/27-the-home-clock-was-the-market-clock.md](findings/27-the-home-clock-was-the-market-clock.md).
+finding 27 (*the home clock was the market clock*).
 The **TV at idle** — what the vendor's services and our own daemons cost,
 the two leftover app processes that were eating more CPU than the engine
 and the 152MB they held, the services that are not to be touched, and the
 load average that means nothing on this SoC — is in
-[findings/17-what-runs-on-this-tv-and-what-can-be-taken-away.md](findings/17-what-runs-on-this-tv-and-what-can-be-taken-away.md).
+finding 17 (*what runs on this tv and what can be taken away*).
 
 ## What the chain rests on
 
@@ -244,7 +150,6 @@ four measure true here, and the chain has **now run on this unit**.
 | Superwatch socket / root `ipk_install.sh` / `/var/local/etc` | **verified present** | `ENXIO` (socket), script readable with a `#!/bin/bash` shebang, dir exists — fallback lanes + rootless DNS write (findings 04) |
 | Root at boot | **achieved** | hook v8 staged at `/var/local/otaTest.sh`; runs as uid 0 every boot; it calls the two services' own boot files (`vidaa-su-service.sh`, `vidaa-adblocker-service.sh`) |
 | Firmware dump | **done** | 42 partitions, 3 873 572 352 bytes (3.61 GiB), sha256 per image, 183 s |
-| YouTube app "network error" | **root cause found** — the ad lane's MITM redirect to a **refused** port on the workstation, not the DNS filter; the lane is retired and playback is verified | findings 25 |
 
 ## Teardown
 
@@ -257,14 +162,13 @@ four measure true here, and the chain has **now run on this unit**.
 | Domain map | restore `/var/local/alvidaa/backup/domain_list.json.orig` |
 | Native Home | `MODE=rollback` in `switch-home-55m650me.sh` restores the stock `app.js` and **clears** the JS cache — the engine regenerates it. Restoring the pristine cache instead left the vendor Home black (findings 10 §3) |
 | Bridge scratch | none left — the 0-byte probe file was deleted from a root shell during the cutover (findings 25) |
-| Ad lane | nothing left on the TV — the bind mount over `/opt/youtube`, our CA in the app's trust store, the app-scoped resolver, the four NAT rules and the staged tree are all gone (findings 25). The **tooling stays** in `tools/alvidaa-dead/`, so the lane can be re-applied deliberately |
 | The dump | nothing on the TV — it was a read |
 | The single image | `firmware/55m650me/55m650me-V0000.09.09C.P0930.img` (gitignored) — delete freely, but it is the only copy of this unit's firmware and it carries the device identity |
 
 ## Next steps
 
-1. **Debloat the writable layers** — the map, the ads app, the ad API and
-   the log service (findings 05 §4). The firmware images themselves are
+1. **Debloat the writable layers** — the map and the log service
+   (finding 05 (*firmware map and debloat*) §4). The firmware images themselves are
    never written: dm-verity would fail and the boot would break.
 2. **The native Home is installed** — over the root channel, not SSH:
    this unit has no OpenSSH, so the install runs through the su transport
@@ -277,7 +181,7 @@ four measure true here, and the chain has **now run on this unit**.
 
 The per-lane verdicts, the traps inherited from the sibling build, and the
 teardown path are in
-[findings/03-root-method-triage.md](findings/03-root-method-triage.md).
+finding 03 (*root method triage*).
 
 ## Launcher scope
 

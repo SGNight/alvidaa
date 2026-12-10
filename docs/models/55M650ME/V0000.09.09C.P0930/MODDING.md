@@ -116,7 +116,7 @@ file — it stops the hook but leaves the root code on disk.
 **As done on 2026-12-08:** all **42 partitions, 3.61 GiB**, dumped
 read-only over the reverse channel in 183 s (~22 MB/s) and hashed
 individually. The partition table, the filesystem types and the mount map
-are in [findings/05](findings/05-firmware-map-and-debloat.md) and
+are in finding 05 (*firmware map and debloat*) and
 [firmware-map.json](firmware-map.json); the images, the extracted trees and
 the decompiled JS live under `firmware/55M650ME/V0000.09.09C.P0930/` in the
 working tree (private by design — `firmware/*` is gitignored).
@@ -163,7 +163,7 @@ Two layers, and the **first one alone does not work** on this family.
   map is fetched from the cloud and rewritten at runtime; this build's copy
   carries no DoH configuration, so **the system resolver is authoritative
   for every lookup the TV makes**. That is what makes L1 stick here — see
-  [findings/05](findings/05-firmware-map-and-debloat.md) §3.
+  finding 05 (*firmware map and debloat*) §3.
 
   The REJECT rules are still applied as a backstop (Google's DoH endpoints
   by IP, `:443` and `:853`), because the map is refetched and a later copy
