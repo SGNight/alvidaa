@@ -119,7 +119,7 @@ node tools/launcher-host/native-install.cjs status --model 50a51huv --host <tv-i
 ## Traps
 
 These three cost real time on the 55M650ME. The full record is
-[findings 10](../../docs/models/55M650ME/V0000.09.09C.P0930/findings/10-tvos-home-variant-and-switch-defects.md).
+findings 10 (not published).
 
 1. **The TV's copy of the switch script is only refreshed by `bootstrap`.**
    Editing `switch-home-<model>.sh` in the repo changes nothing on the TV.

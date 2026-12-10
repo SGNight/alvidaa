@@ -51,8 +51,8 @@ device; "not tested" means the lane was not attempted.
 | Network contract | `sdk.me.network()` → `getNetworkAvailableState()` (1/0), `getIpAddress()`; `modeljs.getIntValue("kilby.sl2.i32.local.network.available")`, `getStringValue("kilby.sl2.str.network.ip-address")`, `…network.ssid`. The module's getters are bound — they need their own receiver | findings 10 §5 |
 
 Full narrative, including the trap that cost the first probe and the teardown
-list: [findings/01-fingerprint-and-write-proof.md](findings/01-fingerprint-and-write-proof.md).
+list: finding 01 (*fingerprint and write proof*).
 
 The tvOS Home variant, the two switch-script defects, the engine's CSS
 capability and the key/network contracts are in
-[findings/10-tvos-home-variant-and-switch-defects.md](findings/10-tvos-home-variant-and-switch-defects.md).
+finding 10 (*tvos home variant and switch defects*).
