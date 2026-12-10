@@ -47,6 +47,13 @@
 #     takes over a stale one.  Deleting it first threw that guard away and
 #     left the health check without a pid.
 #
+# v7 (2026-12-10): the timezone.
+#   - the factory timezone file is the Myanmar-market one (BURT, +06:30),
+#     so the TV's clock was an hour ahead of the workstation's.  The file
+#     is replaced with the TV's own Asia/Kolkata and re-applied when it
+#     drifts.  The factory copy is kept next to it as
+#     /var/local/etc/localtime.factory-bak.
+#
 # v6 (2026-12-10): the two services are started by their own service files
 # (vidaa-su-service.sh, vidaa-adblocker-service.sh) - the same files the boot
 # hook calls.  One launcher per service, so the boot path and the
@@ -62,6 +69,8 @@ RESOLV=$BASE/etc/resolv.conf
 SU_PORT=2323
 SU_CMD_PORT=2324
 SU_LAN_FALLBACK=192.168.0.0/24
+TZFILE=$BASE/etc/localtime
+TZ_SRC=/usr/share/zoneinfo/Asia/Kolkata
 DNS_DIR=$BASE/vidaa-adblocker
 MAP=/APPS/domain/domain_list.json
 MAP_PATCH=$DNS_DIR/domain_list.patched.json
@@ -128,6 +137,21 @@ while [ 1 = 1 ]; do
     if [ "$CUR" != "nameserver 127.0.0.1" ]; then
       printf 'nameserver 127.0.0.1\nnameserver 94.140.14.15\nnameserver 94.140.15.16\noptions timeout:2 attempts:2\n' > $RESOLV
       echo "resolver re-pinned to the local DNS filter" >> $LOG
+    fi
+  fi
+
+  # --- the timezone: the factory file is the Myanmar-market one ---
+  # This set ships with /var/local/etc/localtime = Asia/Yangon (BURT,
+  # +06:30) - the TV was sold for that market.  The owner keeps it on the
+  # same wall clock as the workstation (Asia/Kolkata, +05:30).  The file
+  # lives on the persistent partition, so it survives a reboot, but the
+  # vendor's settings service can put the factory one back - so it is
+  # re-applied here, the same way the resolver is.
+  if [ -f $TZ_SRC ] && [ -f $TZFILE ]; then
+    A=$(md5sum $TZFILE 2>/dev/null); A=${A%% *}
+    B=$(md5sum $TZ_SRC 2>/dev/null); B=${B%% *}
+    if [ "$A" != "$B" ]; then
+      cat $TZ_SRC > $TZFILE 2>>$LOG && echo "timezone reset to Asia/Kolkata" >> $LOG
     fi
   fi
 
