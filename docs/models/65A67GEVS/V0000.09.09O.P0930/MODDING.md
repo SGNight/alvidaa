@@ -27,10 +27,10 @@ is the expected no-root path; a direct browser self-install may be gated
 Two independent options:
 
 1. **DNS / router sinkhole (persistent, no root).** Apply the EU variants of
-   [`policy/adguard-blocklist.txt`](https://github.com/SGNight/vidaa-adblocker/blob/main/policy/adguard-blocklist.txt)
+   [`firmware/adguard-blocklist.txt`](../../../../firmware/adguard-blocklist.txt)
    per-client in AdGuard Home / Pi-hole, and block the TV's DoH bootstrap
    (`dns.google`, `8.8.8.8/8.8.4.4:443`) at the router so lookups fall back to
-   the LAN resolver. See the [ad-block guide](https://github.com/SGNight/vidaa-adblocker#the-policy).
+   the LAN resolver. See [`firmware/ADGUARD_APPLY.md`](../../../../firmware/ADGUARD_APPLY.md).
 2. **On-demand kernel block (volatile, via command 55).** The pattern used in
    this session: pin 14 EU ad/telemetry domains to `0.0.0.0` in `/tmp/hosts`,
    `iptables -I OUTPUT ... -j REJECT` the non-critical ad/telemetry IPs, and
