@@ -159,15 +159,22 @@ while [ 1 = 1 ]; do
 
   # --- the clock ---
   # The vendor's cloud sets the clock at boot and it has been exact, but
-  # the TV does not have to depend on that.  busybox has an ntpd applet:
-  # -q sets the clock once and quits.  One sync an hour is plenty, and
-  # the marker file keeps it to that.
+  # the TV does not have to depend on that.  busybox has an ntpd applet,
+  # and one sync an hour is plenty - the marker file keeps it to that.
   if [ -x /usr/local/bin/busybox ]; then
     NOW=$(date +%s)
     LAST=$(cat $BASE/etc/.ntp-last 2>/dev/null)
     case "$LAST" in ''|*[!0-9]*) LAST=0 ;; esac
     if [ $((NOW - LAST)) -ge 3600 ]; then
-      /usr/local/bin/busybox ntpd -q -p time.google.com >> $LOG 2>&1 && echo $NOW > $BASE/etc/.ntp-last
+      # busybox's ntpd is the wrong shape for this job.  -q returns
+      # WITHOUT setting the clock (measured 2026-12-10: the clock was
+      # five minutes out and -q left it there), and without -q it runs
+      # forever.  So it runs the form that does set the clock, detached
+      # and capped at five minutes, with its answers in the log.  The
+      # same measurement: the clock five minutes out came back to the
+      # second.
+      setsid /var/local/bin/timeout 300 /usr/local/bin/busybox ntpd -n -d -p time.google.com >> $LOG 2>&1 < /dev/null &
+      echo $NOW > $BASE/etc/.ntp-last
     fi
   fi
 

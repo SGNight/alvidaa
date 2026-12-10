@@ -213,16 +213,32 @@
       if (!sdk || !sdk.storage || typeof sdk.storage.set !== "function") return;
       try { sdk.storage.set(key, JSON.stringify(value)); } catch (_) {}
     }
-    // The vendor clock: the engine carries no time zone database, so a bare
-    // new Date() reads an hour slow under daylight saving. The SDK's own
-    // datetime service returns the TV's wall time.
+    // The clock. The engine's own Date follows the TV's SYSTEM zone - the
+    // zone the hardening loop detects from the public IP - and that is the
+    // wall clock the owner expects. Measured on this unit (2026-12-10):
+    // the engine read 12:14 with an offset of -330, which is the system's
+    // IST.
+    //
+    // The vendor SDK's datetime service does NOT follow the system zone: it
+    // answers with the TV's MARKET zone (Myanmar, +06:30 on this set)
+    // stamped as if it were UTC, so its UTC fields read 13:14 when the wall
+    // clock was 12:14. Reading those fields as the wall time is what put
+    // the Home's clock an hour out, so the SDK is no longer the first
+    // source - it stays only for an engine that cannot make a date at all.
+    //
+    // The one limit: the engine carries no time zone database of its own,
+    // so in a market with daylight saving it follows the system's zone
+    // without the summer hour. That is the engine's limit, not this one -
+    // and the SDK's answer cannot fix it either, because the SDK's zone is
+    // the market's, not the system's.
     function localNow() {
       var engine = new Date();
+      if (!isNaN(engine.getTime())) return engine;
       try {
         var datetime = sdk && sdk.datetime;
         var local = datetime && typeof datetime.getLocalDate === "function"
           ? datetime.getLocalDate(engine) : null;
-        if (local && typeof local.getUTCHours === "function" && !isNaN(local.getTime())) {
+        if (local && !isNaN(local.getTime())) {
           return new Date(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(),
             local.getUTCHours(), local.getUTCMinutes(), local.getUTCSeconds());
         }

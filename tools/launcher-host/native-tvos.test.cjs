@@ -80,6 +80,8 @@ function setup(options = {}) {
     apc: { CMDMETHOD: { KEY_INPUT_START: 'input' } },
     router: { isCurrentPathEqualTo: () => true }
   };
+  // The vendor's clock service, when the test wants to say what it answers.
+  if (options.datetime) sdk.datetime = options.datetime;
   if (options.network !== undefined) {
     sdk.me = {
       network: () => ({
@@ -129,13 +131,28 @@ function setup(options = {}) {
       openSettings() { calls.push(['settings']); }
     };
   };
-  vm.runInNewContext(SOURCE, {
+  const context = {
     self: root,
     setTimeout(fn) { const id = ++next; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
     setInterval(fn) { const id = ++next; timers.set(id, fn); return id; },
     clearInterval(id) { timers.delete(id); }
-  });
+  };
+  // The engine's clock, pinned. The Home reads the wall time from the
+  // engine's own Date, so a test that says what the clock says needs a
+  // Date that says it.
+  if (options.clock) {
+    const RealDate = Date;
+    const pinned = options.clock;
+    context.Date = class extends RealDate {
+      constructor(...args) {
+        if (args.length === 0) super(pinned);
+        else super(...args);
+      }
+      static now() { return pinned; }
+    };
+  }
+  vm.runInNewContext(SOURCE, context);
   const component = root.AlvidaaNativeHome(sdk);
   const instance = component.data();
   instance.$route = { query: {} };
@@ -313,6 +330,29 @@ test('the clock is 12 hour with AM/PM, never 24 hour', () => {
   assert.equal(clockText(), '12:05AM', 'midnight reads 12');
   v.now = new Date(2026, 11, 9, 12, 5, 0);
   assert.equal(clockText(), '12:05PM', 'noon reads 12');
+  v.stop();
+});
+
+test('the clock is the system clock, not the vendor market clock', () => {
+  // Measured on the TV (2026-12-10): the engine's own Date follows the
+  // system's zone - 12:14, offset -330, which is IST - while the vendor
+  // SDK's datetime service answers with the TV's MARKET zone (Myanmar,
+  // +06:30) stamped as if it were UTC, so its UTC fields read 13:14.
+  // Reading those as the wall time is what put the Home's clock an hour
+  // out, so the market hour must never reach the screen.
+  const pinned = new Date(2026, 11, 10, 12, 14, 0).getTime();
+  const f = setup({
+    clock: pinned,
+    datetime: { getLocalDate: () => new Date(pinned + 3600 * 1000) }
+  });
+  const v = f.instance;
+  v.start();
+  const tree = draw(f);
+  const clock = flatten(tree).find(n => n.data && n.data.attrs && n.data.attrs['data-clock']);
+  const text = flatten(clock).filter(n => typeof n.children === 'object' && n.children &&
+    n.children.length === 1 && typeof n.children[0] === 'string')
+    .map(n => n.children[0]).join('');
+  assert.equal(text, '12:14PM', 'the clock shows the system hour, not the market hour');
   v.stop();
 });
 
