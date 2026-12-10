@@ -1,5 +1,5 @@
 #!/bin/sh
-# alvidaa hardening loop v2 - Toshiba 55M650ME / V0000.09.09C.P0930.
+# alvidaa hardening loop v6 - Toshiba 55M650ME / V0000.09.09C.P0930.
 #
 # Everything here is RAM-only or owned by another daemon, so it is re-applied
 # on a loop instead of once:
@@ -28,13 +28,30 @@
 #     kill switch is re-checked every iteration, so it still disarms
 #     without editing this file.
 #
-# v3 adds:
-#   - the de-ad lane: the YouTube app's interception.  The lane is four
-#     things a reboot takes away (the bind mount that carries our CA
-#     into the app's trust store, the app-scoped resolver, the iptables
-#     rules that steer the app's DNS to it, and the relay), so the loop
-#     calls the lane script every iteration and the lane comes back on
-#     its own.
+# v4 (2026-12-10):
+#   - the DNS filter is vidaa-adblocker now: the binary, the directory and
+#     the pidfile all carry the new name.
+#   - the de-ad lane is GONE.  It pointed the YouTube app at the
+#     workstation's MITM server, and the app's whole video path died with
+#     it the moment that server stopped (a reboot of the workstation was
+#     enough - nothing kept it up).  The lane took the video down and
+#     nothing brought it back; it is not worth its weight here.
+#   - the de-ad user script is gone with it: it was the same experiment
+#     seen from the browser's side.
+#   - the video path is the DNS filter's job now, and it is a clean one:
+#     the ad hosts are blocked, the playback hosts are not.
+
+# v5 (2026-12-10):
+#   - the su daemon's pidfile is not deleted before the launch: vidaa-su
+#     reads it itself, refuses to start when a live daemon holds it, and
+#     takes over a stale one.  Deleting it first threw that guard away and
+#     left the health check without a pid.
+#
+# v6 (2026-12-10): the two services are started by their own service files
+# (vidaa-su-service.sh, vidaa-adblocker-service.sh) - the same files the boot
+# hook calls.  One launcher per service, so the boot path and the
+# supervision cannot drift apart.  The files live in the two projects'
+# own repositories (scripts/tv-service.sh) and are shipped here as well.
 #
 # Started by /var/local/otaTest.sh at boot, and by hand during a session.
 umask 022
@@ -46,18 +63,12 @@ SU_PORT=2323
 SU_CMD_PORT=2324
 SU_LAN_FALLBACK=192.168.0.0/24
 DNS_DIR=$BASE/vidaa-adblocker
-DNS_BIN=$DNS_DIR/vidaa-adblocker
-DNS_PID=$DNS_DIR/vidaa-adblocker.pid
-DNS_LIST=$DNS_DIR/blocklist.txt
 MAP=/APPS/domain/domain_list.json
 MAP_PATCH=$DNS_DIR/domain_list.patched.json
 POLICY=/APPS/varlocal/logservice/xml/report_policy_xml_file.xml
 POLICY_PATCH=$DNS_DIR/report_policy.patched.xml
 POLICY2=/APPS/varlocal/logservice/xml/report_obtained_policy_xml_file.xml
 POLICY2_PATCH=$DNS_DIR/report_obtained_policy.patched.xml
-# the de-ad user script: staged here, copied into the engine's userjs dir
-USERJS_SRC=$BASE/alvidaa/youtube-dead.user.js
-USERJS_DIR=/var/local/webengine/odin_home_browser/userjs
 
 export PATH=$BASE/bin:$PATH
 
@@ -76,28 +87,6 @@ lan_net() {
   echo "$ip" | awk -F. '{print $1"."$2"."$3".0/24"}'
 }
 
-# Is this pid a live instance of the named daemon?
-#
-# A pid that merely exists is not enough: after a reboot the kernel hands
-# the old pids to other processes, and the pidfile on the persistent
-# partition still names one of them. The cmdline is what tells them apart.
-daemon_running() {
-  _pid=$1
-  _name=$2
-  [ -n "$_pid" ] || return 1
-  [ -d "/proc/$_pid" ] || return 1
-  _cl=$(cat "/proc/$_pid/cmdline" 2>/dev/null)
-  [ -n "$_cl" ] || return 1
-  case "$_cl" in
-    *"$_name"*) ;;
-    *) return 1 ;;
-  esac
-  # the client half of the same binary is a one-shot, not the daemon
-  case "$_cl" in
-    *--host*) return 1 ;;
-  esac
-  return 0
-}
 
 i=0
 while [ 1 = 1 ]; do
@@ -142,26 +131,14 @@ while [ 1 = 1 ]; do
     fi
   fi
 
-  # --- the DNS filter: alive means a live vidaa-adblocker, not a live pid ---
-  DPID=
-  [ -s $DNS_PID ] && DPID=$(cat $DNS_PID 2>/dev/null)
-  if ! daemon_running "$DPID" vidaa-adblocker; then
-    if [ -x $DNS_BIN ]; then
-      rm -f $DNS_PID
-      "$DNS_BIN" --listen 127.0.0.1 --port 53 --blocklist $DNS_LIST --pidfile $DNS_PID >> $DNS_DIR/vidaa-adblocker.log 2>&1 &
-      echo "dns filter restarted" >> $LOG
-    fi
+  # --- the two services: their own service files start them, the loop
+  # only makes sure they are running.  The same two files the boot hook
+  # calls, so there is one launcher per service.
+  if [ -x $BASE/vidaa-adblocker-service.sh ]; then
+    sh $BASE/vidaa-adblocker-service.sh >> $LOG 2>&1
   fi
-
-  # --- the su daemon: alive means a live vidaa-su, not a live pid ---
-  SPID=
-  [ -s $BASE/vidaa-su.pid ] && SPID=$(cat $BASE/vidaa-su.pid 2>/dev/null)
-  if ! daemon_running "$SPID" vidaa-su; then
-    if [ -x $BASE/vidaa-su ]; then
-      rm -f $BASE/vidaa-su.pid
-      "$BASE/vidaa-su" -p $SU_PORT --cmd-port $SU_CMD_PORT --pidfile $BASE/vidaa-su.pid >> $BASE/vidaa-su.log 2>&1 &
-      echo "su daemon restarted" >> $LOG
-    fi
+  if [ -x $BASE/vidaa-su-service.sh ]; then
+    sh $BASE/vidaa-su-service.sh >> $LOG 2>&1
   fi
 
   # --- debloat: restore the patched files when the cloud pushes them back ---
@@ -177,27 +154,6 @@ while [ 1 = 1 ]; do
     fi
   done
 
-  # --- the de-ad user script: the engine wipes its userjs directory when its
-  # version.json bumps, so the script is restored, not installed once. The
-  # staged copy is the truth; the engine's directory is only the target.
-  if [ -f "$USERJS_SRC" ] && [ -d "$USERJS_DIR" ]; then
-    DEST=$USERJS_DIR/alvidaa-youtube-dead.user.js
-    A=$(md5sum "$USERJS_SRC" 2>/dev/null); A=${A%% *}
-    B=$(md5sum "$DEST" 2>/dev/null); B=${B%% *}
-    if [ "$A" != "$B" ]; then
-      if cp "$USERJS_SRC" "$DEST" 2>>$LOG; then
-        # the engine's own scripts carry the browser account; match it, so
-        # the engine can read and later replace the file without complaint
-        ref=$(ls "$USERJS_DIR" 2>/dev/null | grep '\.user\.js$' | head -n 1)
-        if [ -n "$ref" ]; then
-          ids=$(ls -ln "$USERJS_DIR/$ref" 2>/dev/null | awk '{print $4":"$5}')
-          [ -n "$ids" ] && chown "$ids" "$DEST" 2>/dev/null
-        fi
-        echo "de-ad user script (re)installed" >> $LOG
-      fi
-    fi
-  fi
-
   # --- DoH escape hatch: Google's DoH endpoints, by IP only. A hostname
   # match would also cut this TV's own sessions, so these are address rules.
   $IPT -C OUTPUT -p tcp -d 8.8.8.8 --dport 443 -j REJECT 2>/dev/null
@@ -207,14 +163,6 @@ while [ 1 = 1 ]; do
     $IPT -I OUTPUT 1 -p tcp -d 8.8.8.8 --dport 853 -j REJECT 2>/dev/null
     $IPT -I OUTPUT 1 -p tcp -d 8.8.4.4 --dport 853 -j REJECT 2>/dev/null
     echo "DoH escape blocked (8.8.8.8/8.8.4.4 :443,:853)" >> $LOG
-  fi
-
-  # --- the de-ad lane: the YouTube app's interception -------------------
-  # The lane script is idempotent: it only touches what is missing, so
-  # calling it every 30 seconds costs nothing and puts the lane back
-  # after a reboot or a firewall rebuild.
-  if [ -x $BASE/alvidaa/youtube/lane.sh ]; then
-    $BASE/alvidaa/youtube/lane.sh >> $LOG 2>&1
   fi
 
   i=$((i+1))
