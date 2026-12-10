@@ -184,6 +184,14 @@ offset** but keeps the clock honest all the same, and that the zone is now
 flat JSON with one `timezone` field, and the TV's own zoneinfo file is put in
 place) with a daily lookup budget so the API is never leaned on — is in
 [findings/26-the-clock-and-the-timezone.md](findings/26-the-clock-and-the-timezone.md).
+The **Home's clock** — that the Home screen was an hour out even after the
+system zone was right, because it read the **vendor SDK's** clock, which
+answers with the TV's **market** zone (Myanmar, +06:30) stamped as if it
+were UTC, while the engine's own Date follows the system zone; that busybox's
+`ntpd -q` returns *without* setting the clock, so the sync runs the form that
+does, detached and capped; and how the Home's source is bundled, swapped and
+measured — is in
+[findings/27-the-home-clock-was-the-market-clock.md](findings/27-the-home-clock-was-the-market-clock.md).
 The **TV at idle** — what the vendor's services and our own daemons cost,
 the two leftover app processes that were eating more CPU than the engine
 and the 152MB they held, the services that are not to be touched, and the
