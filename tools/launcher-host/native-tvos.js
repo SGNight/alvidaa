@@ -67,12 +67,16 @@
   // drawer reads (the owner asked for it, 2026-12-09). The shelf scrolls
   // sideways only when the TV reports more inputs than fit.
   var IN_TILE = 156, IN_GAP = 34, IN_PAD = 120, IN_TOP = 392;
-  // The ports the input list keeps: the three HDMI inputs and the AV/SV
-  // port. Everything else the TV reports is dropped - the tuner, the
-  // media and music share entries, and the two casting entries (owner,
+  // The ports the input list keeps: every HDMI input the TV reports and
+  // the AV/SV port. Everything else the TV reports is dropped - the tuner,
+  // the media and music share entries, and the two casting entries (owner,
   // 2026-12-11). The casting entries come back when the cast switch on
   // the TV says so.
-  var KEPT_PORTS = { hdmi1: 1, hdmi2: 1, hdmi3: 1, avs: 1 };
+  // The list is a RULE, not a fixed table: a TV with four HDMI ports
+  // reports HDMI4, and a fixed table drops it (audit finding 5).
+  function keptPort(id) {
+    return /^hdmi[0-9]+$/.test(id) || id === "avs";
+  }
   // The cast switch: a flag file the root lane writes, read through the
   // engine's own file API. The API takes a file name and a root NUMBER,
   // and the name is relative to that root: root 8 is /var (the vendor's
@@ -104,6 +108,14 @@
   // fast to be a hold - so the hold is a timer, exactly as the vendor
   // does it, and the same 1300 ms.
   var HOLD_MS = 1300;
+  // What a thrown value says. The vendor's native modules can throw a
+  // null or an undefined, and reading .message off that throws again -
+  // inside the catch, where nobody is looking (audit finding 2).
+  function messageOf(error) {
+    if (error && error.message) return String(error.message);
+    if (error === null || error === undefined) return "the TV answered with nothing";
+    return String(error);
+  }
   // Is this key-down the engine repeating a key that is already down? The
   // value arrives as a NUMBER on the 2024+ build, so a strict `=== true`
   // misses it. A repeat is part of the hold that is already running: it
@@ -401,6 +413,10 @@
             vm.rawSources = data.sources || [];
             vm.sources = vm.filterInputs(vm.rawSources);
             vm.clamp();
+            // The band follows the focus: a shorter app list moves the
+            // focused line, and the band has to move with it (audit
+            // finding 3).
+            vm.snapPan();
             vm.diagnose();
           });
           this._platform.start();
@@ -448,6 +464,9 @@
           this._keyUp = function (event) {
             if (!event) return;
             if (event.keyCode !== keyOf("ENTER")) return;
+            // The button is back up: a menu that the hold opened can take
+            // an OK again.
+            vm._menuHeld = false;
             if (!vm._pressApp) return;
             vm.releasePress();
           };
@@ -461,7 +480,8 @@
             root.document.body.addEventListener("key-down", this._keyDown);
             root.document.body.addEventListener("key-up", this._keyUp);
           }
-          this.readNetwork();
+          // The first network read must not take the Home down with it.
+          try { this.readNetwork(); } catch (_) { /* the pill says unknown */ }
           root.AlvidaaNativeActive = this;
         },
         stop: function () {
@@ -524,7 +544,7 @@
           return (sources || []).filter(function (input) {
             if (!input || input.sourceId == null) return false;
             var id = String(input.sourceId).toLowerCase();
-            if (KEPT_PORTS[id]) return true;
+            if (keptPort(id)) return true;
             if (id === "airplay" && cast.airplay) return true;
             if (id === "anyviewcast" && cast.screencast) return true;
             return false;
@@ -698,7 +718,7 @@
           try {
             var registry = sdk.me || sdk;
             if (registry && typeof registry.network === "function") module = registry.network();
-          } catch (error) { problem = error.message; module = null; }
+          } catch (error) { problem = messageOf(error); module = null; }
           function valueOf(result) {
             if (result == null) return null;
             var value = (typeof result === "object" && "value" in result) ? result.value : result;
@@ -714,7 +734,7 @@
                 state = value === 1 ? "online" : "offline";
                 source = "sdk.network";
               }
-            } catch (error) { problem = problem || error.message; }
+            } catch (error) { problem = problem || messageOf(error); }
           }
           try {
             var modeljs = root.modeljs;
@@ -773,30 +793,38 @@
         // minute turns over - the tree is not rebuilt sixty times a minute
         // for a clock that has not moved.
         tick: function () {
-          var now = localNow();
-          var key = now.getHours() * 60 + now.getMinutes();
-          if (key !== this._clockKey) {
-            this._clockKey = key;
-            this.now = now;
-          }
-          this._netTick = (this._netTick || 0) + 1;
-          if (this._netTick >= 5) {
-            this._netTick = 0;
-            this.readNetwork();
-            // The cast switch is a file on the TV: the root lane can
-            // change it while the Home is up, and the casting entries
-            // follow it - no restart, no new bundle.
-            var before = castCache.sig;
-            readCastFlags();
-            if (before !== castCache.sig) {
-              this.sources = this.filterInputs(this.rawSources || []);
-              this.clamp();
-              this.diagnose();
+          // The tick runs straight from a timer, so an exception here
+          // would stop the clock, the network poll and the toast for good,
+          // with nothing on the screen to say so. The whole body is
+          // guarded (audit finding 2).
+          try {
+            var now = localNow();
+            var key = now.getHours() * 60 + now.getMinutes();
+            if (key !== this._clockKey) {
+              this._clockKey = key;
+              this.now = now;
             }
-          }
-          // The toast goes when its time is up. Nothing else would write
-          // to the screen, and it would sit there until the next key.
-          if (this.toast && this.toastUntil <= Date.now()) this.toast = "";
+            this._netTick = (this._netTick || 0) + 1;
+            if (this._netTick >= 5) {
+              this._netTick = 0;
+              this.readNetwork();
+              // The cast switch is a file on the TV: the root lane can
+              // change it while the Home is up, and the casting entries
+              // follow it - no restart, no new bundle.
+              var before = castCache.sig;
+              readCastFlags();
+              if (before !== castCache.sig) {
+                this.sources = this.filterInputs(this.rawSources || []);
+                this.clamp();
+                // The band follows the focus (audit finding 3).
+                this.snapPan();
+                this.diagnose();
+              }
+            }
+            // The toast goes when its time is up. Nothing else would write
+            // to the screen, and it would sit there until the next key.
+            if (this.toast && this.toastUntil <= Date.now()) this.toast = "";
+          } catch (_) { /* one bad answer must not freeze the Home */ }
         },
         clamp: function () {
           var sources = this.sources.length;
@@ -1259,8 +1287,15 @@
             index: 0,
             confirm: false
           };
+          // The menu was opened by a HOLD: the OK button is still down and
+          // the engine keeps repeating it. On a build that sends no repeat
+          // flag, the next key-down looks like a fresh press and picks the
+          // first menu item - and for an app that is not in the owner's
+          // order that item is "Uninstall" (audit finding 1). So the menu
+          // ignores OK until the button comes back up.
+          this._menuHeld = true;
         },
-        closeMenu: function () { this.menu = null; },
+        closeMenu: function () { this.menu = null; this._menuHeld = false; },
         // What the menu offers. An app in the middle of the order can move
         // both ways; the first and the last can only move one way.
         menuItems: function () {
@@ -1538,7 +1573,7 @@
             if (code === k.BACK) { this.closeMenu(); return true; }
             // A HELD button must not pick a menu item on its own: the
             // hold that opened the menu keeps repeating.
-            if (code === k.ENTER) { if (!repeat) this.activateMenu(); return true; }
+            if (code === k.ENTER) { if (!repeat && !this._menuHeld) this.activateMenu(); return true; }
             if (code === k.UP) { this.menu.index = Math.max(0, this.menu.index - 1); return true; }
             if (code === k.DOWN) {
               this.menu.index = Math.min(this.menuItems().length - 1, this.menu.index + 1);

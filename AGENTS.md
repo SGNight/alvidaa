@@ -45,7 +45,7 @@ Two lanes share one TV:
 | `vidaa-su/` | on-TV root daemon + adb-shaped client: root shell (2323) and command lane (2324) — **its own project** (`~/vidaa-su`) |
 | `vidaa-adblocker/` | on-TV DNS filter for the ad/telemetry policy, plus the merge tool and allowlist that combine it with an upstream list — **its own project** ([SGNight/vidaa-adblocker](https://github.com/SGNight/vidaa-adblocker), `~/vidaa-adblocker`) |
 | `tools/launcher-host/root-channel.cjs` | the SSH-free host lane for TVs with no dropbear: `--transport su` (see `tools/launcher-host/SU-TRANSPORT.md`) |
-| `tools/launcher-host/native-tvos.js` | the tvOS-shaped Home variant (lane 3): the app row on top (half-size plates, scrolling sideways, ending in the *All Apps* and *Settings* doors), the inputs as a quiet scrolling line under it, a network indicator, no top menu bar — see findings 10 |
+| `tools/launcher-host/native-tvos.js` | the tvOS-shaped Home variant (lane 3): the app band at the bottom (wide plates, moving down, ending in the *All Apps* and *Settings* doors), the inputs as a quiet chip line under it, a network indicator, no top menu bar — see findings 10 |
 | `launcher/recon.html` | the probe page pattern (v1–v8 in git history) |
 | `launcher/hookinstall.html`, `hookcheck.html` | remote hook install/verify |
 | `docs/models/50A51HUV/09.01O.P0813/findings/01…09,11–12` and `docs/research/10-patched-firmware-playbook.md` | canonical record: bridge, privilege map, root primitive, SSH gauntlet, root summary, images, endpoints, patched firmware playbook, firmware notes, cobalt runtime & overlay traps |

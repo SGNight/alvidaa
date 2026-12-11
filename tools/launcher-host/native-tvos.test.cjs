@@ -86,6 +86,9 @@ function setup(options = {}) {
     sdk.me = {
       network: () => ({
         getNetworkAvailableState: () => {
+          // A native binding can throw a null - and reading .message off
+          // that throws again, inside the catch (audit finding 2).
+          if (options.throwNull) throw null;
           if (options.network instanceof Error) throw options.network;
           return { value: options.network };
         },
@@ -150,27 +153,31 @@ function setup(options = {}) {
   // The engine's clock, pinned. The Home reads the wall time from the
   // engine's own Date, so a test that says what the clock says needs a
   // Date that says it.
+  // The pin is a holder, so a test can move the clock forward: the cast
+  // switch file is read through a three second cache, and only a later
+  // clock makes the Home read it again.
+  const clock = { at: options.clock };
   if (options.clock) {
     const RealDate = Date;
-    const pinned = options.clock;
     context.Date = class extends RealDate {
       constructor(...args) {
-        if (args.length === 0) super(pinned);
+        if (args.length === 0) super(clock.at);
         else super(...args);
       }
-      static now() { return pinned; }
+      static now() { return clock.at; }
     };
   }
   // The engine's file API, when the test wants to say what the cast
   // switch file says. The switch is a file on the TV: the root lane
   // writes it and the Home reads it.
+  const castState = { flags: options.castFlags };
   if (options.castFlags !== undefined) {
     context.hisense = {
       file: {
         read: (name, root) => {
           calls.push(['file:read', name, root]);
           if (!/alvidaa_cast\.flags$/.test(name)) return null;
-          return options.castFlags;
+          return castState.flags;
         }
       }
     };
@@ -225,7 +232,8 @@ function setup(options = {}) {
   const timerCount = () => timers.size;
   return { root, sdk, component, instance, calls, timers, bodyListeners,
     windowListeners, documentListeners, keyEvent, dispatch, press, release,
-    tap, fireHold, timerCount, frames, store, notify: () => notify };
+    tap, fireHold, timerCount, frames, store, clock, castState,
+    notify: () => notify };
 }
 
 function flatten(tree) {
@@ -1433,5 +1441,108 @@ test('the Home renders with no apps and no inputs', () => {
   const tree = draw(f);
   assert.ok(tree, 'the tree is built');
   assert.ok(texts(tree).includes('The TV reports no apps'));
+  v.stop();
+});
+
+test('the cast switch on the TV flips the casting entries while the Home is up', () => {
+  // The switch is a file on the TV: the root lane writes it while the Home
+  // is up, and the Home follows it - no new bundle, no restart. This
+  // branch had no test at all (audit finding 7).
+  const f = setup({ castFlags: 'airplay=0\nscreencast=0\n', clock: Date.parse('2026-12-11T10:00:00Z') }), v = f.instance;
+  v.start();
+  assert.ok(!v.sources.some(s => s.sourceId === 'AirPlay'), 'the casting entry is out');
+  // The root lane turns the AirPlay receiver on.
+  f.castState.flags = 'airplay=1\nscreencast=0\n';
+  // The flag file is read through a three second cache, and the Home looks
+  // at it every fifth tick.
+  f.clock.at += 5000;
+  for (let i = 0; i < 5; i++) v.tick();
+  assert.ok(v.sources.some(s => s.sourceId === 'AirPlay'), 'the casting entry is back');
+  v.stop();
+});
+
+test('a held OK on a build that sends no repeat does not uninstall an app', () => {
+  // The engine repeats the key that is still down. On a build that sends no
+  // repeat flag at all, the repeat looks like a fresh press - and the first
+  // menu item of an app that is not in the owner's order is "Uninstall"
+  // (audit finding 1).
+  const f = setup(), v = f.instance, k = KEYS;
+  v.start();
+  v.apps = [{ appId: '1', appName: 'Netflix' }];
+  v.rowIndex = 0;
+  f.press(k.ENTER);
+  f.fireHold();
+  assert.ok(v.menu, 'the hold opens the menu');
+  assert.equal(v.menuItems()[0], 'Uninstall', 'and the first item is the one that hurts');
+  // The engine repeats the key that is still down - with no repeat flag.
+  f.press(k.ENTER);
+  assert.equal(v.menu.index, 0, 'the repeat did not pick the menu item');
+  assert.ok(!v.menu.confirm, 'and it did not even ask to confirm it');
+  // The button comes back up, and then a fresh press works again.
+  f.release(k.ENTER);
+  f.press(k.ENTER);
+  assert.ok(v.menu.confirm, 'a fresh press after the release works');
+  v.stop();
+});
+
+test('a null from the TV network module does not freeze the Home', () => {
+  // A native binding can throw a null. Reading .message off that throws
+  // again - inside the catch - and the exception escapes the tick, so the
+  // clock, the network pill and the toast stop for good (audit finding 2).
+  const f = setup({ throwNull: true, network: 1, clock: Date.parse('2026-12-11T10:00:00Z') }), v = f.instance;
+  v.start();
+  assert.equal(f.root.AlvidaaNativeActive, v, 'the Home is fully started');
+  assert.doesNotThrow(() => v.tick());
+  // The pill still answers: the throw was caught, and the Home says what
+  // the TV said instead of losing the indicator altogether.
+  assert.ok(v.net, 'the indicator is still there');
+  assert.ok(v.net.problem, 'and it says what went wrong: ' + v.net.problem);
+  // The clock still moves: a tick a minute later updates it.
+  const first = v.now.getTime();
+  f.clock.at += 60000;
+  v.tick();
+  assert.notEqual(v.now.getTime(), first, 'the clock still moves');
+  v.stop();
+});
+
+test('the band follows the focus when the TV changes the app list', () => {
+  // The app list can shrink under the owner (an uninstall, a TV-side
+  // change). The focus is clamped, and the band has to move with it -
+  // otherwise the focused plate is drawn off its own line (audit finding 3).
+  const f = setup(), v = f.instance, k = KEYS;
+  v.start();
+  v.apps = Array.from({ length: 16 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
+  // The band is on the line below (the audit's own repro: bandPan 173).
+  v.bandPan = 173;
+  v.handleKey(k.DOWN);
+  // The TV reports one app now.
+  f.notify()({ apps: [{ appId: '1', appName: 'Netflix' }], sources: [], errors: [], waiting: false });
+  assert.equal(v.bandPan, v.bandOffset(), 'the band sits on the focused line');
+  v.stop();
+});
+
+test('every HDMI port the TV reports is kept, not only the first three', () => {
+  // The input list used to be a fixed table of three HDMI ports, so a TV
+  // with a fourth port lost it (audit finding 5). The rule is a pattern
+  // now, not a table.
+  const f = setup(), v = f.instance;
+  v.start();
+  f.notify()({
+    apps: [],
+    sources: [
+      { sourceId: 'HDMI1', name: 'HDMI1' },
+      { sourceId: 'HDMI2', name: 'HDMI2' },
+      { sourceId: 'HDMI3', name: 'HDMI3' },
+      { sourceId: 'HDMI4', name: 'HDMI4' },
+      { sourceId: 'HDMI5', name: 'HDMI5' },
+      { sourceId: 'AVS', name: 'AV' },
+      { sourceId: 'TV', name: 'TV' },
+      { sourceId: 'Media', name: 'Media' }
+    ],
+    errors: [], waiting: false
+  });
+  assert.deepEqual(v.sources.map(s => s.sourceId),
+    ['HDMI1', 'HDMI2', 'HDMI3', 'HDMI4', 'HDMI5', 'AVS'],
+    'every HDMI port and the AV port, and nothing else');
   v.stop();
 });

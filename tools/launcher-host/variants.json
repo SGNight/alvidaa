@@ -19,7 +19,7 @@
       "id": "tvos",
       "name": "tvOS Home",
       "author": "carteakey",
-      "summary": "Apple tvOS shaped Home: a working menu bar (Home | Apps | Inputs | Settings), the app row as the primary surface, the inputs as a quiet line under it, and a network indicator at the top left.",
+      "summary": "Apple tvOS shaped Home: the app band at the bottom of the screen (wide plates, moving down, never sideways), the All Apps and Settings doors at the end of the band, the inputs as a quiet chip line under it, and a network indicator at the top left.",
       "build": "build-native-tvos.cjs",
       "parts": ["native-platform.js", "native-tvos.js", "native-entry.js"],
       "verified": [
