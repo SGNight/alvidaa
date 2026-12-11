@@ -662,6 +662,36 @@ test('the app band is a grid of wide plates that moves down, never sideways', ()
   v.stop();
 });
 
+test('the band goes down to the short last line before the input line', () => {
+  const f = setup(), v = f.instance, k = KEYS;
+  v.start();
+  // The owner's own TV: the HDMI 1 tile, fourteen apps and the two doors -
+  // seventeen plates on lines of five, so the last line holds two and the
+  // columns under the third one are empty.
+  v.sources = [{ sourceId: 'HDMI1', name: 'HDMI 1', hasSignal: true }];
+  v.apps = Array.from({ length: 14 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
+  assert.equal(v.bandCols(), 5, 'five wide plates fit on one line at 1920');
+  assert.equal(v.rowItems().length, 17, 'the HDMI tile, the apps and the two doors');
+  assert.equal(v.bandRows(), 4, 'four lines, and the last one is short');
+  // Line 3, column 3: there is no plate in that column on the line below.
+  v.rowIndex = 12;
+  v.handleKey(k.DOWN);
+  assert.equal(v.zone, 'apps', 'the focus stays in the band');
+  assert.equal(v.rowIndex, 16, 'it takes the nearest plate on the short line below');
+  // The columns the short line does have are still their own.
+  v.rowIndex = 10;
+  v.handleKey(k.DOWN);
+  assert.equal(v.rowIndex, 15, 'the first plate of the short line');
+  v.rowIndex = 11;
+  v.handleKey(k.DOWN);
+  assert.equal(v.rowIndex, 16, 'the second plate of the short line');
+  // From the last line there is nothing below it: the input line takes it.
+  v.rowIndex = 16;
+  v.handleKey(k.DOWN);
+  assert.equal(v.zone, 'inputs', 'the input line took the focus');
+  v.stop();
+});
+
 test('the band slides like a page instead of jumping', async () => {
   const f = setup(), v = f.instance, k = KEYS;
   v.start();
