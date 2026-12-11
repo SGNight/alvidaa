@@ -140,10 +140,18 @@ while [ 1 = 1 ]; do
   fi
 
   # --- the resolver: point it at the local filter ---
+  # The two fallbacks are AdGuard DNS, the DEFAULT pair (94.140.14.14 /
+  # 94.140.15.15).  The family-protection pair (.15 / .16) was here first
+  # and it broke the YouTube app: family protection answers
+  # www.youtube.com and youtubei.googleapis.com with a CNAME to
+  # restrictmoderate.youtube.com - Google's restricted page - so the app
+  # loaded no feed, no account and no history and looked like it started
+  # fresh every time (measured on the TV, 2026-12-11).  Do not put the
+  # family pair back.
   if [ -w $RESOLV ]; then
     CUR=$(head -n 1 $RESOLV 2>/dev/null)
     if [ "$CUR" != "nameserver 127.0.0.1" ]; then
-      printf 'nameserver 127.0.0.1\nnameserver 94.140.14.15\nnameserver 94.140.15.16\noptions timeout:2 attempts:2\n' > $RESOLV
+      printf 'nameserver 127.0.0.1\nnameserver 94.140.14.14\nnameserver 94.140.15.15\noptions timeout:2 attempts:2\n' > $RESOLV
       echo "resolver re-pinned to the local DNS filter" >> $LOG
     fi
   fi

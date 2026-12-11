@@ -169,11 +169,10 @@ Two layers, and the **first one alone does not work** on this family.
   by IP, `:443` and `:853`), because the map is refetched and a later copy
   could carry a DoH bootstrap.
 
-So the deployed shape here is: the resolver on **AdGuard DNS family
-protection** (`94.140.14.15` / `94.140.15.16` — the plain-DNS face of
-`https://family.adguard-dns.com/dns-query`, with ad blocking, safe search
-and the adult-content sinkhole), plus the four REJECT rules from the root
-shell:
+So the deployed shape here is: the resolver on **AdGuard DNS default**
+(`94.140.14.14` / `94.140.15.15` — the plain-DNS face of
+`https://dns.adguard-dns.com/dns-query`, with ad blocking and safe search),
+plus the four REJECT rules from the root shell:
 
 ```sh
 iptables -I OUTPUT 1 -p tcp -d 8.8.8.8 --dport 443 -j REJECT
@@ -190,6 +189,18 @@ telemetry switched off, and the
 [55E7QTUK](../../55E7QTUK/V0000.09.09D.P1001/findings/08-ad-removal.md)
 record has the deployed host-by-host variant (resolve, then REJECT the v4
 address).
+
+**Do not put the family-protection pair back.** The resolver was first
+pinned to AdGuard DNS *family protection* (`94.140.14.15` /
+`94.140.15.16`), and that broke the YouTube app: family protection answers
+`www.youtube.com` and `youtubei.googleapis.com` with a CNAME to
+`restrictmoderate.youtube.com` — Google's *restricted* page — so the app
+loaded no feed, no account and no history, and it looked like it started
+fresh every time (measured on the TV, 2026-12-11). The default pair serves
+the real hosts and still blocks ads; the family's adult-content filter is
+the part that is given up, for the whole TV. The app's own state files
+were the other half of that failure: it ran as uid 321 and could not read
+or write a root-owned state file.
 
 The tiered host list for a resolver is in
 [the curated policy](https://github.com/SGNight/vidaa-adblocker/blob/main/policy/adguard-blocklist.txt), and
