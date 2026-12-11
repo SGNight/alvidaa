@@ -877,7 +877,11 @@
           if (this[prop] === target) return;
           var props = {};
           props[prop] = target;
-          this.tween(props, 320);
+          // The pans are short: the engine rebuilds the whole tree on
+          // every frame of a pan, so a long pan is a long queue of full
+          // redraws - and the focus feels slow while it runs (the owner,
+          // 2026-12-11: "reduce the animations and effects").
+          this.tween(props, 150);
         },
         snapPan: function () {
           this.stopPan();
@@ -1080,7 +1084,7 @@
             this._gridSelReady = true;
             return;
           }
-          this.tween({ gridSelX: cell.x, gridSelY: cell.y }, 240);
+          this.tween({ gridSelX: cell.x, gridSelY: cell.y }, 150);
         },
         visibleChips: function () {
           var scale = (this.width || 1920) / 1920;
@@ -1828,7 +1832,11 @@
                 backgroundColor: item.kind === "app" ? "rgba(10,14,22,0.70)" : "rgba(12,16,24,0.82)",
                 border: focused ? "2px solid rgba(125,211,252,0.60)" :
                   (liveInput ? "1px solid rgba(248,113,113,0.55)" : "1px solid rgba(255,255,255,0.10)"),
-                boxShadow: focused ? "0 14px 34px rgba(0,0,0,0.55)" : "0 8px 18px rgba(0,0,0,0.32)"
+                // Only the focused plate keeps a shadow. The engine
+                // redraws the whole tree on every frame of a pan, and a
+                // blurred shadow on every plate is the most expensive
+                // thing in it (the owner, 2026-12-11).
+                boxShadow: focused ? "0 14px 34px rgba(0,0,0,0.55)" : "none"
               }),
               on: { click: function () { vm.rowIndex = index; vm.select(); } }
             }, plateChildren));
@@ -1967,8 +1975,7 @@
               style: box(x, y, GRID_CELL, GRID_CELL, {
                 borderRadius: 26 * scale, overflow: "hidden",
                 backgroundColor: "rgba(10,14,22,0.72)",
-                border: "1px solid rgba(255,255,255,0.10)",
-                boxShadow: "0 8px 18px rgba(0,0,0,0.32)"
+                border: "1px solid rgba(255,255,255,0.10)"
               }),
               on: { click: function () { vm.appIndex = index; vm.select(); } }
             }, tileChildren));
@@ -1989,13 +1996,10 @@
             var focusUrl = vm.appIcon(focusItem.app);
             var focusSize = GRID_CELL + GRID_GROW;
             var focusChildren = [];
-            // The alvidaa glow: a soft brand-coloured halo behind the
-            // focused plate, so the eye lands on it without a hard ring.
-            focusChildren.push(h("div", { style: box(0, 0, focusSize, focusSize, {
-              pointerEvents: "none",
-              backgroundImage: "radial-gradient(circle at 50% 44%, " + brandGlow(focusName, 0.30) +
-                ", rgba(255,255,255,0.05) 44%, rgba(255,255,255,0) 72%)"
-            }) }));
+            // No halo: the brand glow was a radial gradient behind the
+            // focused plate, and the engine paints it again on every
+            // frame of the travel. The ring carries the focus now (the
+            // owner, 2026-12-11).
             if (focusUrl) {
               focusChildren.push(h("div", { style: box(0, 0, focusSize, focusSize, {
                 borderRadius: 26 * scale, overflow: "hidden",
