@@ -43,8 +43,16 @@
       var wasResuming = resuming;
       resuming = false;
       var waiting = errors.length > 0 || apps.length === 0 || sources.length === 0;
-      var retrying = waiting && attempt < delays.length;
-      if (retrying) timer = setTimeout(refresh, delays[attempt++]);
+      // The retry does not give up while the TV has not answered yet: a slow
+      // boot must not leave the Home saying "the TV reports no apps" on a TV
+      // that has them (audit finding 6). The delay list is the fast start;
+      // after it the retry settles down to one every 30 seconds.
+      var retrying = waiting;
+      if (retrying) {
+        var delay = attempt < delays.length ? delays[attempt] : 30000;
+        attempt++;
+        timer = setTimeout(refresh, delay);
+      }
       var payload = { apps: apps.slice(), sources: sources.slice(), errors: errors,
         waiting: waiting, retrying: retrying };
       if (wasResuming) payload.resuming = true;
