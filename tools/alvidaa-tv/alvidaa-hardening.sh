@@ -1,5 +1,5 @@
 #!/bin/sh
-# alvidaa hardening loop v6 - Toshiba 55M650ME / V0000.09.09C.P0930.
+# alvidaa hardening loop v10 - Toshiba 55M650ME / V0000.09.09C.P0930.
 #
 # Everything here is RAM-only or owned by another daemon, so it is re-applied
 # on a loop instead of once:
@@ -70,6 +70,25 @@
 # supervision cannot drift apart.  The files live in the two projects'
 # own repositories (scripts/tv-service.sh) and are shipped here as well.
 #
+# v9 (2026-12-11): the cast switch.
+#   - AirPlay and screen sharing are out of the Home's input list, and
+#     this loop keeps them out: the AirPlay marker the vendor's own
+#     daemon reads, and the receivers that come back on their own.
+#   - the DLNA renderer (content sharing) stays off: its marker is
+#     restored when it drifts.
+#   - cast-switch.sh is the policy and the way back: "airplay on" and
+#     "screencast on" put the entries back in the Home.
+#
+
+# v10 (2026-12-11): the log reporter.
+#   - hi_logreport_se (the vendor's telemetry reporter) is killed on every
+#     pass.  systemserver starts it again the moment it dies, so killing
+#     it once is not enough.
+#   - the other resident daemons are left alone on purpose (dialserver,
+#     vidaa_ai_service, mdnsd, QDA): they carry features the owner uses
+#     and they cost under 0.2% of a core between them.  Measured while
+#     idle: the whole TV uses ~8% of the machine, so the process count
+#     is not the reason the Home feels slow.
 # Started by /var/local/otaTest.sh at boot, and by hand during a session.
 umask 022
 BASE=/var/local
@@ -194,6 +213,41 @@ while [ 1 = 1 ]; do
   fi
   if [ -x $BASE/vidaa-su-service.sh ]; then
     sh $BASE/vidaa-su-service.sh >> $LOG 2>&1
+  fi
+
+  # --- the cast switch: AirPlay and screen sharing stay OUT unless the
+  # owner turns them on with cast-switch.sh.  The script holds the policy,
+  # this loop enforces it - so the state survives a reboot, and a daemon
+  # that comes back on its own is stopped again.
+  if [ -x $BASE/alvidaa/cast-switch.sh ]; then
+    sh $BASE/alvidaa/cast-switch.sh enforce >> $LOG 2>&1
+  fi
+
+  # --- debloat: the log reporter ---
+  # hi_logreport_se is the vendor's telemetry reporter (the same service the
+  # patched log policy belongs to).  systemserver starts it again the
+  # moment it dies, so the only way to keep it out is to kill it on every
+  # pass.  Measured 2026-12-11: ~0.5% of one core and a link to the
+  # vendor's cloud.
+  #
+  # The other daemons are left alone on purpose: dialserver is the DIAL
+  # server the phone apps use to send video to the TV, vidaa_ai_service is
+  # the AI picture quality, mdnsd is the discovery daemon and QDA belongs
+  # to the vendor's app manager.  Together they are under 0.2% of a core
+  # (measured 2026-12-11): the process COUNT is not what makes this TV
+  # slow - it uses ~8% of the machine while idle.
+  for p in /proc/[0-9]*; do
+    c=""; read c 2>/dev/null < $p/comm
+    [ "$c" = "hi_logreport_se" ] && kill ${p#/proc/} 2>/dev/null
+  done
+
+  # --- content sharing: the DLNA renderer stays off.  The vendor's own
+  # marker is what dlna_service reads, so the marker is what is restored.
+  if [ ! -f $BASE/upnpstack/dlna_off ]; then
+    mkdir -p $BASE/upnpstack 2>/dev/null
+    : > $BASE/upnpstack/dlna_off 2>/dev/null
+    chmod 644 $BASE/upnpstack/dlna_off 2>/dev/null
+    echo "dlna marker restored" >> $LOG
   fi
 
   # --- debloat: restore the patched files when the cloud pushes them back ---
