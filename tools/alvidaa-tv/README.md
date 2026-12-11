@@ -10,7 +10,7 @@ the TV**, as uid 0, out of the stock `rc.local` hook.
 | `alvidaa-hardening.sh` | the supervisor loop — it re-applies the RAM-only rules (the firewall ACCEPT for the su lanes, the DoH REJECT rules), re-pins the resolver, restarts the two daemons if they died, keeps the timezone file in place, syncs the clock, keeps the casting entries out of the Home and kills the log reporter |
 | `cast-switch.sh` | the casting switch: AirPlay and screen sharing are out of the Home's input list, and `airplay on` / `screencast on` put them back |
 | `tv-cpu.sh` | the meter: what each process costs over a window, the process and thread counts, the D-state threads and the load average |
-| `tv-timezone.sh` | the timezone detector: `detect` looks the zone up from the TV's own public IP, `ensure` puts the file in place without the network |
+| `otaTest-hook.sh` | the boot hook — the copy of `/var/local/otaTest.sh` that runs as uid 0 from the stock `rc.local` at every boot: it starts the two services and the hardening loop, re-pins the resolver and re-applies the firewall rules. The copy here carries scrubbed addresses; the live one on the TV carries the real ones |
 | `vidaa-su-service.sh` | starts the `vidaa-su` daemon — the root shell on 2323 and the command lane on 2324 |
 | `vidaa-adblocker-service.sh` | starts the `vidaa-adblocker` filter on 127.0.0.1:53 |
 

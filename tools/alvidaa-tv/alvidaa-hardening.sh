@@ -236,9 +236,16 @@ while [ 1 = 1 ]; do
   # to the vendor's app manager.  Together they are under 0.2% of a core
   # (measured 2026-12-11): the process COUNT is not what makes this TV
   # slow - it uses ~8% of the machine while idle.
+  # dlna_service and masman come back at every boot as well (measured
+  # 2026-12-11, after a reboot): the DLNA marker does not stop the
+  # renderer at boot - the marker is read by the running service, not by
+  # the start-up - and masman is the USB DVB tuner manager, and there is
+  # no tuner on this set.  So the kill is the switch for both.
   for p in /proc/[0-9]*; do
     c=""; read c 2>/dev/null < $p/comm
-    [ "$c" = "hi_logreport_se" ] && kill ${p#/proc/} 2>/dev/null
+    case "$c" in
+      hi_logreport_se|dlna_service|masman) kill ${p#/proc/} 2>/dev/null ;;
+    esac
   done
 
   # --- content sharing: the DLNA renderer stays off.  The vendor's own
