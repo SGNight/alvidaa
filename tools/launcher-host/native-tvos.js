@@ -1493,8 +1493,21 @@
               if (right && col < cols - 1 && this.rowIndex < count - 1) this.rowIndex++;
               if (up && this.rowIndex >= cols) this.rowIndex -= cols;
               if (down) {
-                if (this.rowIndex + cols < count) this.rowIndex += cols;
-                else { this.zone = "inputs"; this.inputIndex = this.liveInputIndex(); }
+                // The plate below, in the same column. The LAST line of the
+                // band can be SHORT - it holds the two doors and nothing
+                // else - so there may be no plate in this column on the
+                // line below. The focus then takes the nearest plate that
+                // line does have (the last one on it), and only a band
+                // already on its last line hands the focus to the input
+                // line (the owner, 2026-12-11).
+                var below = this.rowIndex + cols;
+                if (below < count) {
+                  this.rowIndex = below;
+                } else if (Math.floor(this.rowIndex / cols) + 1 < Math.ceil(count / cols)) {
+                  this.rowIndex = count - 1;
+                } else {
+                  this.zone = "inputs"; this.inputIndex = this.liveInputIndex();
+                }
               }
             } else if (this.zone === "inputs") {
               if (left) this.inputIndex--;
