@@ -998,12 +998,20 @@ test('the app tiles are rounded plates and the focused one is marked', () => {
   const f = setup(), v = f.instance;
   v.start();
   const tree = draw(f);
-  const tile = byLabel(tree, 'Netflix');
+  // The focused tile is the one the band starts on - not the first
+  // name in the list: the order is the owner's, not the alphabet's.
+  const focusName = v.rowItems()[v.rowIndex].label;
+  const tile = byLabel(tree, focusName);
   const style = tile.data.style;
   assert.match(style.borderRadius, /px$/, 'the tile is a rounded plate');
   assert.match(style.boxShadow, /rgba/, 'the focused tile carries a shadow');
-  const other = byLabel(tree, 'YouTube');
-  assert.ok(other.data.style.boxShadow, 'every tile carries a shadow');
+  assert.match(style.border, /125,211,252/, 'and the focus ring');
+  const otherName = v.rowItems().filter(function (item, n) { return n !== v.rowIndex; })[0].label;
+  const other = byLabel(tree, otherName);
+  // Only the focused tile keeps a shadow: the engine redraws the whole tree
+  // on every frame of a pan, and a blurred shadow on every plate is the
+  // most expensive thing in it (the owner, 2026-12-11).
+  assert.equal(other.data.style.boxShadow, 'none', 'the other tiles carry no shadow');
   v.stop();
 });
 
@@ -1033,6 +1041,26 @@ test('without a frame callback the pans fall back to a 16 ms timer', async () =>
   const timer = Array.from(f.timers.values()).pop();
   timer();
   assert.equal(v.bandPan, 173, 'the pan lands on the new line');
+  v.stop();
+});
+
+test('the movement is quick: the pans and the focus travel are short', () => {
+  const f = setup(), v = f.instance, k = KEYS;
+  v.start();
+  v.apps = Array.from({ length: 16 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
+  // The engine rebuilds the whole tree on every frame of a pan, so a long
+  // pan is a long queue of full redraws, and the focus feels slow while
+  // it runs (the owner, 2026-12-11: "reduce the animations and effects").
+  v.handleKey(k.DOWN);
+  assert.equal(v._tweens[0].span, 150, 'the band pan is short');
+  // The drawer: the grid pan and the travel of the focus plate.
+  v.pane = 'apps';
+  v.appIndex = 0;
+  v.snapGrid();
+  v.handleKey(k.DOWN);
+  const spans = v._tweens.map(function (t) { return t.span; });
+  assert.ok(spans.indexOf(150) !== -1, 'the drawer pan and the focus travel are short too');
+  assert.ok(spans.every(function (s) { return s <= 150; }), 'and nothing on screen moves slowly');
   v.stop();
 });
 

@@ -23,7 +23,9 @@ function build(stockFile, output, expect, options) {
     'expected sha256 of the stock bundle is required');
   const stock = fs.readFileSync(stockFile);
   assert.equal(hash(stock), expect, 'stock bundle does not match the pinned revision');
-  const pack = wallpaper.bundle();
+  // The pack without the default wallpaper: it is inlined on its own
+  // below, and shipping it twice cost a quarter of the bundle.
+  const pack = wallpaper.bundleRef();
   const art = 'self.AlvidaaNativeWallpaper=' + JSON.stringify(wallpaper.dataUri()) + ';' +
     '\nself.AlvidaaNativeWallpapers=' + JSON.stringify(pack) + ';' +
     '\nself.AlvidaaNativeDeviceArt=' + JSON.stringify(deviceArt.bundle()) + ';';
