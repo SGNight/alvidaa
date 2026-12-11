@@ -2,6 +2,10 @@
 # alvidaa root hook v8 - Toshiba 55M650ME / V0000.09.09C.P0930 (MTK9602)
 # Runs as uid 0 from /etc/rc.d/rc.local at every boot.
 #
+# This is the copy in the tree; the live one on the TV carries the real
+# addresses.  It is this unit's own hook - not the 50A family template in
+# tools/otaTest-hook.sh, which is the dropbear/bridge one.
+#
 # Two channels out:
 #   1. reverse /bin/sh over TCP to the owner host (needs /bin/bash for /dev/tcp)
 #   2. vidaa-su: a LAN-scoped TCP root-shell daemon (Rust, static armv7 musl)

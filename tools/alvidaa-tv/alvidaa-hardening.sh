@@ -80,6 +80,12 @@
 #     "screencast on" put the entries back in the Home.
 #
 
+# v11 (2026-12-11): the two vendor daemons.
+#   - masman (the mass storage manager) and dlna_service (the DLNA
+#     renderer) are kept off by daemon-switch.sh.  The vendor starts both
+#     at boot and neither has a switch we may use, so the loop kills them
+#     while the switch says off.  "daemon-switch.sh on" brings them back.
+
 # v10 (2026-12-11): the log reporter.
 #   - hi_logreport_se (the vendor's telemetry reporter) is killed on every
 #     pass.  systemserver starts it again the moment it dies, so killing
@@ -236,17 +242,22 @@ while [ 1 = 1 ]; do
   # to the vendor's app manager.  Together they are under 0.2% of a core
   # (measured 2026-12-11): the process COUNT is not what makes this TV
   # slow - it uses ~8% of the machine while idle.
-  # dlna_service and masman come back at every boot as well (measured
-  # 2026-12-11, after a reboot): the DLNA marker does not stop the
-  # renderer at boot - the marker is read by the running service, not by
-  # the start-up - and masman is the USB DVB tuner manager, and there is
-  # no tuner on this set.  So the kill is the switch for both.
+  # Only the log reporter is killed here: systemserver starts it again the
+  # moment it dies, so it needs a loop.
   for p in /proc/[0-9]*; do
     c=""; read c 2>/dev/null < $p/comm
-    case "$c" in
-      hi_logreport_se|dlna_service|masman) kill ${p#/proc/} 2>/dev/null ;;
-    esac
+    [ "$c" = "hi_logreport_se" ] && kill ${p#/proc/} 2>/dev/null
   done
+
+  # --- the two vendor daemons: masman and dlna_service ---
+  # daemon-switch.sh holds the policy (off = they stay down, on = they run)
+  # and this loop enforces it, so the state survives a reboot and a late
+  # start or a respawn cannot undo it.  Measured 2026-12-11: neither
+  # respawns after a kill, and together they cost ~0 CPU but ~6 MB of RAM,
+  # two processes and one listening socket.
+  if [ -x $BASE/alvidaa/daemon-switch.sh ]; then
+    sh $BASE/alvidaa/daemon-switch.sh enforce >> $LOG 2>&1
+  fi
 
   # --- content sharing: the DLNA renderer stays off.  The vendor's own
   # marker is what dlna_service reads, so the marker is what is restored.

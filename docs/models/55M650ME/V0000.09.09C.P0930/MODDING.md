@@ -93,6 +93,11 @@ The stock hook is in place and idle: `rc.local` lines 105-109 run
    `vidaa-adblocker` filter and the reverse channel. Every rename of those
    two projects has to reach that file too, or the boot quietly does less
    than its log says (findings 25).
+   - This unit's own hook is in the tree as
+     [tools/alvidaa-tv/boot-hook.sh](../../../../tools/alvidaa-tv/boot-hook.sh)
+     (the copy with scrubbed addresses; the live one on the TV carries the
+     real ones). It starts the `vidaa-su` daemon, the `vidaa-adblocker`
+     filter, the hardening loop and the daemon switch.
    - It expects an **armv7 (EABI5)** static Dropbear plus a BusyBox, fetched
      over `bash /dev/tcp` from a host on the LAN. This machine currently
      has **no** `arm-linux-musleabihf` cross toolchain, so the payload has
