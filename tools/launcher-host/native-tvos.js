@@ -55,11 +55,36 @@
   // over the background, like a real tvOS").
   var BAND_VIEW_TOP = 0, BAND_VIEW_H = 1080;
   // The input line: one quiet chip per source, the last line of the column.
-  var CHIP_W = 264, CHIP_H = 72, CHIP_GAP = 20, CHIP_X = 112;
+  // The chip carries the port's icon at the size the app plates use (110),
+  // so the input line reads like the band above it (owner, 2026-12-11:
+  // "increase the inputs icons size to the same as the apps icons size").
+  // The chip grew with the icon: 72 was the old height, and the line sits
+  // at y=941 on the screen when the band is panned to it, so 128 is the
+  // tallest that still fits above the bottom edge.
+  var CHIP_W = 330, CHIP_H = 128, CHIP_GAP = 20, CHIP_X = 112;
+  var CHIP_ICON = 110, CHIP_ICON_X = 14, CHIP_ICON_Y = 9, CHIP_TEXT_X = 144;
   // The input manager: a horizontal shelf of big tiles, the way the app
   // drawer reads (the owner asked for it, 2026-12-09). The shelf scrolls
   // sideways only when the TV reports more inputs than fit.
   var IN_TILE = 156, IN_GAP = 34, IN_PAD = 120, IN_TOP = 392;
+  // The ports the input list keeps: the three HDMI inputs and the AV/SV
+  // port. Everything else the TV reports is dropped - the tuner, the
+  // media and music share entries, and the two casting entries (owner,
+  // 2026-12-11). The casting entries come back when the cast switch on
+  // the TV says so.
+  var KEPT_PORTS = { hdmi1: 1, hdmi2: 1, hdmi3: 1, avs: 1 };
+  // The cast switch: a flag file the root lane writes, read through the
+  // engine's own file API. The API takes a file name and a root NUMBER,
+  // and the name is relative to that root: root 8 is /var (the vendor's
+  // own SDK reads /var/tvservice/... as root 8), so the file is
+  // "local/alvidaa_cast.flags". The other candidates are the same file
+  // seen from the other roots, tried in turn.
+  var CAST_FLAGS_FILE = "alvidaa_cast.flags";
+  var CAST_CANDIDATES = [
+    [8, "local/" + CAST_FLAGS_FILE],
+    [3, CAST_FLAGS_FILE],
+    [8, CAST_FLAGS_FILE]
+  ];
   // The All Apps drawer: a grid of square plates over a dimmed Home. Six
   // columns of a bigger cell than the band - the drawer is where the app
   // ICONS read, so a bigger icon is the whole point of it.
@@ -213,6 +238,47 @@
       if (!sdk || !sdk.storage || typeof sdk.storage.set !== "function") return;
       try { sdk.storage.set(key, JSON.stringify(value)); } catch (_) {}
     }
+    // The cast switch. The casting entries (AirPlay, screen sharing) are
+    // out of this build, and the TV can put them back: a flag file the
+    // root lane writes, read here through the engine's own file API
+    // (hisense.file reads a file by name and root; root 8 is /var/local).
+    // The API is a native binding, so it is probed and every failure is
+    // swallowed: a TV without it keeps the casting entries out, which is
+    // the safe default. The read is cached - the file is read on a
+    // change, not on every frame.
+    var castCache = { at: 0, sig: "", api: false, raw: "", src: "", flags: { airplay: false, screencast: false } };
+
+    function readCastFlags() {
+      var now = Date.now();
+      if (now - castCache.at < 3000) return castCache;
+      castCache.at = now;
+      var api = false, raw = "", src = "";
+      try {
+        if (typeof hisense !== "undefined" && hisense.file && typeof hisense.file.read === "function") {
+          api = true;
+          for (var i = 0; i < CAST_CANDIDATES.length; i++) {
+            var root = CAST_CANDIDATES[i][0], name = CAST_CANDIDATES[i][1];
+            var value = hisense.file.read(name, root);
+            if (value === null || value === undefined || value === "") continue;
+            raw = String(value);
+            src = root + ":" + name;
+            break;
+          }
+        }
+      } catch (_) { raw = ""; }
+      var airplay = /^\s*airplay\s*=\s*1\s*$/im.test(raw);
+      var screencast = /^\s*screencast\s*=\s*1\s*$/im.test(raw);
+      var sig = (api ? "1" : "0") + (airplay ? "a" : "-") + (screencast ? "s" : "-") + src;
+      if (sig !== castCache.sig) {
+        castCache.sig = sig;
+        castCache.api = api;
+        castCache.raw = raw;
+        castCache.src = src;
+        castCache.flags.airplay = airplay;
+        castCache.flags.screencast = screencast;
+      }
+      return castCache;
+    }
     // The clock. The engine's own Date follows the TV's SYSTEM zone - the
     // zone the hardening loop detects from the public IP - and that is the
     // wall clock the owner expects. Measured on this unit (2026-12-10):
@@ -330,8 +396,12 @@
           var vm = this;
           this._platform = root.AlvidaaNativePlatform(sdk, function (data) {
             vm.apps = vm.filterApps(data.apps || []);
-            vm.sources = vm.filterInputs(data.sources || []);
+            // The raw list is kept: the cast switch can change while
+            // the Home is up, and the list is filtered again from it.
+            vm.rawSources = data.sources || [];
+            vm.sources = vm.filterInputs(vm.rawSources);
             vm.clamp();
+            vm.diagnose();
           });
           this._platform.start();
           this._clock = setInterval(function () { vm.tick(); }, 1000);
@@ -445,10 +515,48 @@
           });
           return list;
         },
+        // The input list: the ports the owner keeps, and the casting
+        // entries when the TV's own cast switch has them on. The tuner,
+        // the media and music share entries are dropped (owner,
+        // 2026-12-11: "only want hdmi and SV port in inputs").
         filterInputs: function (sources) {
+          var cast = this.castFlags();
           return (sources || []).filter(function (input) {
-            return input && input.sourceId != null;
+            if (!input || input.sourceId == null) return false;
+            var id = String(input.sourceId).toLowerCase();
+            if (KEPT_PORTS[id]) return true;
+            if (id === "airplay" && cast.airplay) return true;
+            if (id === "anyviewcast" && cast.screencast) return true;
+            return false;
           });
+        },
+        // The cast switch, read from the TV. The casting entries are out
+        // of this build by default and the root lane can put them back.
+        castFlags: function () {
+          return readCastFlags().flags;
+        },
+        // What the TV reports and what the cast switch says, kept in the
+        // Home's own store: a support run reads it off the engine's
+        // storage file. It is written when it changes, not on a timer.
+        diagnose: function () {
+          var cache = readCastFlags();
+          var state = {
+            ports: (this.rawSources || []).map(function (input) {
+              return { id: String(input.sourceId), name: this.sourceName(input) };
+            }, this),
+            kept: (this.sources || []).map(function (input) { return String(input.sourceId); }),
+            cast: {
+              api: cache.api ? 1 : 0,
+              airplay: cache.flags.airplay ? 1 : 0,
+              screencast: cache.flags.screencast ? 1 : 0,
+              src: cache.src || "",
+              raw: cache.raw || ""
+            }
+          };
+          var sig = JSON.stringify(state);
+          if (sig === this._diagSig) return;
+          this._diagSig = sig;
+          writePref("alvidaa_diag", state);
         },
         // Clean display title: the vendor ships "TV Channels\u25b6"; the arrow
         // glyph is decoration, not part of the name, and it collides with the
@@ -480,6 +588,13 @@
           var entry = cache[id];
           if (entry && entry.v0 === v0 && entry.v1 === v1 && entry.v2 === v2) return entry.name;
           var name = text(v0) || text(v1) || text(v2) || String(input.sourceId);
+          // The ports are shown with a space: "HDMI 1", not "HDMI1"
+          // (owner, 2026-12-11). Display only - the sourceId stays
+          // "HDMI1", because changeSourceTo and quickInput match on it.
+          // A name the owner set in the TV's own settings ("PlayStation
+          // 5") is left alone: only the vendor's HDMI spelling is fixed.
+          var port = /^hdmi\s*([0-9]+)$/i.exec(name);
+          if (port) name = "HDMI " + port[1];
           if (/^[A-Z]{2,4}[0-9]{4,}$/.test(name) && sdk.i18n && sdk.i18n.t) {
             try {
               var translated = sdk.i18n.t(name);
@@ -668,6 +783,16 @@
           if (this._netTick >= 5) {
             this._netTick = 0;
             this.readNetwork();
+            // The cast switch is a file on the TV: the root lane can
+            // change it while the Home is up, and the casting entries
+            // follow it - no restart, no new bundle.
+            var before = castCache.sig;
+            readCastFlags();
+            if (before !== castCache.sig) {
+              this.sources = this.filterInputs(this.rawSources || []);
+              this.clamp();
+              this.diagnose();
+            }
           }
           // The toast goes when its time is up. Nothing else would write
           // to the screen, and it would sit there until the next key.
@@ -806,7 +931,9 @@
             if (this.isLiveTvApp(apps[i])) continue;
             items.push({ kind: "app", app: apps[i], label: this.appName(apps[i]) });
           }
-          items.push({ kind: "all-apps", label: "All Apps" });
+          // The All Apps door is gone: the owner does not want it in the
+          // band (2026-12-11). The All Apps page itself is still there -
+          // the ALLAPP key opens it.
           items.push({ kind: "settings", label: "Settings" });
           this._rowItemsFor = this.apps;
           this._rowItemsSources = this.sources;
@@ -970,7 +1097,15 @@
               if (t >= 1) {
                 for (var j = 0; j < keys.length; j++) vm[keys[j]] = tw.props[keys[j]];
               } else {
-                var eased = 1 - Math.pow(1 - t, 3);
+                // Linear, and that is the point. The panel gives us about
+                // eight frames for a scroll (the engine's frame callback is
+                // the refresh rate, ~19ms a frame on this set), and an
+                // eased curve over eight frames is a jump followed by a
+                // crawl - the first frame covers a third of the move and
+                // the last one is a pixel. It reads as jitter, not as a
+                // scroll (the owner, 2026-12-11). Every frame now moves
+                // the same distance.
+                var eased = t;
                 for (var k = 0; k < keys.length; k++) {
                   vm[keys[k]] = tw.from[keys[k]] + (tw.props[keys[k]] - tw.from[keys[k]]) * eased;
                 }
@@ -1253,14 +1388,6 @@
           if (this.pane === "home" && this.zone === "apps") {
             var item = this.rowItems()[this.rowIndex];
             if (!item) { this.say("No apps reported by the TV"); return; }
-            if (item.kind === "all-apps") {
-              this.setPane("apps");
-              this.zone = "apps";
-              this.appIndex = 0;
-              this.clamp();
-              this.snapGrid();
-              return;
-            }
             if (item.kind === "settings") {
               this.setPane("settings");
               this.listIndex = 0;
@@ -1789,14 +1916,6 @@
               plateChildren.push(h("div", {
                 style: box(18, (PLATE_H - iconSize) / 2, iconSize, iconSize, quickStyle)
               }));
-            } else if (item.kind === "all-apps") {
-              // The All Apps door: a 2x2 grid of squares, the way a drawer reads.
-              var q = 22, off = (iconSize - (q * 2 + 10)) / 2;
-              for (var c = 0; c < 4; c++) {
-                plateChildren.push(h("div", { style: box(
-                  18 + off + (c % 2) * (q + 10), (PLATE_H - iconSize) / 2 + off + Math.floor(c / 2) * (q + 10),
-                  q, q, { borderRadius: 5 * scale, backgroundColor: "rgba(226,232,240,0.74)" }) }));
-              }
             } else {
               plateChildren.push(h("div", { style: box(18, (PLATE_H - iconSize) / 2, iconSize, iconSize, {
                 display: "flex", alignItems: "center", justifyContent: "center",
@@ -1876,18 +1995,19 @@
                 }),
                 on: { click: function () { vm.inputIndex = index; vm.zone = "inputs"; vm.select(); } }
               }, [
-                h("div", { style: box(14, 10, 52, 52, {
-                  borderRadius: 14 * scale, overflow: "hidden",
+                // The icon, at the size the app plates use.
+                h("div", { style: box(CHIP_ICON_X, CHIP_ICON_Y, CHIP_ICON, CHIP_ICON, {
+                  borderRadius: 20 * scale, overflow: "hidden",
                   backgroundColor: "rgba(255,255,255,0.06)",
                   backgroundImage: cssUrl(art),
                   backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat"
                 }) }),
-                h("div", { style: box(80, 8, CHIP_W - 96, 28, {
-                  fontSize: 20, lineHeight: 28, fontWeight: focused ? "600" : "500",
+                h("div", { style: box(CHIP_TEXT_X, 34, CHIP_W - CHIP_TEXT_X - 16, 30, {
+                  fontSize: 22, lineHeight: 30, fontWeight: focused ? "600" : "500",
                   color: "rgba(248,250,252,0.95)",
                   whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
                 }) }, [name]),
-                h("div", { style: box(80, 38, CHIP_W - 96, 20, {
+                h("div", { style: box(CHIP_TEXT_X, 68, CHIP_W - CHIP_TEXT_X - 16, 20, {
                   fontSize: 14, lineHeight: 20, letterSpacing: s(1.4), fontWeight: "600",
                   color: live ? "#f87171" : "rgba(148,163,184,0.70)"
                 }) }, [live ? "LIVE" : "STANDBY"])

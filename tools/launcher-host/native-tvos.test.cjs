@@ -117,9 +117,18 @@ function setup(options = {}) {
             { appId: '3', appName: '   ' }
           ],
           sources: [
+            // What this TV reports: the tuner (the Home drops it), the
+            // AV/SV port, two of the HDMI ports, and the entries the
+            // vendor's own apps add - music sharing, AirPlay, screen
+            // sharing and the media one.
             { sourceId: 'TV', name: 'TV', hasSignal: false },
+            { sourceId: 'AVS', name: 'AV' },
             { sourceId: 'HDMI2', name: 'HDMI2', rename: 'PlayStation 5', hasSignal: true },
-            { sourceId: 'HDMI3', name: 'HDMI3', rename: 'Fire TV Stick' }
+            { sourceId: 'HDMI3', name: 'HDMI3', rename: 'Fire TV Stick' },
+            { sourceId: 'MusicSharing', name: 'Music Sharing' },
+            { sourceId: 'AirPlay', name: 'AirPlay' },
+            { sourceId: 'AnyviewCast', name: 'Screen Sharing' },
+            { sourceId: 'Media', name: 'Media' }
           ],
           errors: [], waiting: false
         });
@@ -150,6 +159,20 @@ function setup(options = {}) {
         else super(...args);
       }
       static now() { return pinned; }
+    };
+  }
+  // The engine's file API, when the test wants to say what the cast
+  // switch file says. The switch is a file on the TV: the root lane
+  // writes it and the Home reads it.
+  if (options.castFlags !== undefined) {
+    context.hisense = {
+      file: {
+        read: (name, root) => {
+          calls.push(['file:read', name, root]);
+          if (!/alvidaa_cast\.flags$/.test(name)) return null;
+          return options.castFlags;
+        }
+      }
     };
   }
   vm.runInNewContext(SOURCE, context);
@@ -236,7 +259,8 @@ test('starts once, filters the vendor noise out of the app list, and cleans up',
   f.component.activated.call(v);
   assert.equal(f.calls.filter(c => c[0] === 'start').length, 1);
   assert.deepEqual(v.apps.map(a => a.appId), ['1', '2']);
-  assert.equal(v.sources.length, 3);
+  assert.deepEqual(v.sources.map(s => s.sourceId), ['AVS', 'HDMI2', 'HDMI3'],
+    'the tuner and the share entries are out of the input list');
   assert.equal(f.root.AlvidaaNativeActive, v);
   assert.equal(f.bodyListeners.size, 1);
   f.component.deactivated.call(v);
@@ -253,7 +277,7 @@ test('the band is one line of wide plates at the bottom, and no hero', () => {
   v.start();
   const tree = draw(f);
   assert.ok(byLabel(tree, 'Netflix'), 'the app band is rendered');
-  assert.ok(byLabel(tree, 'All Apps'), 'the All Apps door is rendered');
+  assert.ok(!byLabel(tree, 'All Apps'), 'the All Apps door is gone: the owner does not want it');
   assert.ok(byLabel(tree, 'Settings'), 'the Settings door is rendered');
   // The input line is the last line of the column, and at rest it is below
   // the fold - so it is not drawn. The line itself is covered by the input
@@ -371,30 +395,29 @@ test('the date is on top of the clock, one right edge', () => {
   v.stop();
 });
 
-test('the row ends in the All Apps and Settings doors, and they open their panes', () => {
+test('the row ends in the Settings door, and it opens its pane', () => {
   const f = setup(), v = f.instance, k = KEYS;
   v.start();
   assert.equal(v.pane, 'home');
   assert.equal(v.zone, 'apps');
-  // The row is the apps, then the two doors.
+  // The row is the apps, then the Settings door. The All Apps door is
+  // gone: the owner does not want it in the band (2026-12-11).
   const items = v.rowItems();
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 3);
   assert.equal(items[0].kind, 'app');
-  assert.equal(items[2].kind, 'all-apps');
-  assert.equal(items[3].kind, 'settings');
+  assert.equal(items[2].kind, 'settings');
   // UP from the row does not leave the Home: there is no menu bar any more.
   v.handleKey(k.UP);
   assert.equal(v.zone, 'apps');
-  // The All Apps door opens the grid.
+  // The All Apps page is still there: the ALLAPP key opens it.
+  v.handleKey(k.ALLAPP);
+  assert.equal(v.pane, 'apps', 'the ALLAPP key opens the All Apps page');
+  v.handleKey(k.BACK);
+  assert.equal(v.pane, 'home');
+  // The Settings door opens the settings pane. It is the last plate now.
   v.handleKey(k.RIGHT);
   v.handleKey(k.RIGHT);
   assert.equal(v.rowIndex, 2);
-  v.handleKey(k.ENTER);
-  assert.equal(v.pane, 'apps');
-  v.handleKey(k.BACK);
-  assert.equal(v.pane, 'home');
-  // The Settings door opens the settings pane.
-  v.handleKey(k.RIGHT);
   v.handleKey(k.ENTER);
   assert.equal(v.pane, 'settings');
   v.handleKey(k.BACK);
@@ -461,7 +484,7 @@ test('OK opens an app, switches an input and opens the vendor settings', () => {
   v.handleKey(k.ENTER);
   assert.deepEqual(f.calls.at(-1), ['source', 'HDMI2']);
   v.handleKey(k.UP);
-  v.rowIndex = 3;
+  v.rowIndex = 2;
   v.handleKey(k.ENTER);
   assert.equal(v.pane, 'settings');
   v.listIndex = 0;
@@ -526,8 +549,11 @@ test('the SOURCE button pops the input manager', () => {
   assert.equal(v.handleKey(k.SOURCE), true);
   assert.equal(v.pane, 'input-manager');
   const tree = draw(f);
-  for (const name of ['TV', 'PlayStation 5', 'Fire TV Stick']) {
+  for (const name of ['AV', 'PlayStation 5', 'Fire TV Stick']) {
     assert.ok(byLabel(tree, name), name + ' is listed');
+  }
+  for (const name of ['TV', 'Music Sharing', 'AirPlay', 'Screen Sharing', 'Media']) {
+    assert.ok(!byLabel(tree, name), name + ' is out of the list');
   }
   assert.equal(v.inputIndex, 1, 'the live input takes the focus');
   // The shelf is horizontal: LEFT and RIGHT walk it.
@@ -635,7 +661,7 @@ test('the app band is a grid of wide plates that moves down, never sideways', ()
   v.start();
   v.apps = Array.from({ length: 16 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
   assert.equal(v.bandCols(), 5, 'five wide plates fit on one line at 1920');
-  assert.equal(v.rowItems().length, 18, 'the band holds the apps and the two doors');
+  assert.equal(v.rowItems().length, 17, 'the band holds the apps and the Settings door');
   assert.equal(v.bandRows(), 4);
   // RIGHT walks the line and stops at its end: the band never slides sideways.
   v.handleKey(k.RIGHT);
@@ -665,28 +691,25 @@ test('the app band is a grid of wide plates that moves down, never sideways', ()
 test('the band goes down to the short last line before the input line', () => {
   const f = setup(), v = f.instance, k = KEYS;
   v.start();
-  // The owner's own TV: the HDMI 1 tile, fourteen apps and the two doors -
-  // seventeen plates on lines of five, so the last line holds two and the
-  // columns under the third one are empty.
+  // The owner's own TV: the HDMI 1 tile, fourteen apps and the Settings
+  // door - sixteen plates on lines of five, so the last line holds one and
+  // the columns under the third one are empty.
   v.sources = [{ sourceId: 'HDMI1', name: 'HDMI 1', hasSignal: true }];
   v.apps = Array.from({ length: 14 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
   assert.equal(v.bandCols(), 5, 'five wide plates fit on one line at 1920');
-  assert.equal(v.rowItems().length, 17, 'the HDMI tile, the apps and the two doors');
+  assert.equal(v.rowItems().length, 16, 'the HDMI tile, the apps and the Settings door');
   assert.equal(v.bandRows(), 4, 'four lines, and the last one is short');
   // Line 3, column 3: there is no plate in that column on the line below.
   v.rowIndex = 12;
   v.handleKey(k.DOWN);
   assert.equal(v.zone, 'apps', 'the focus stays in the band');
-  assert.equal(v.rowIndex, 16, 'it takes the nearest plate on the short line below');
-  // The columns the short line does have are still their own.
+  assert.equal(v.rowIndex, 15, 'it takes the nearest plate on the short line below');
+  // The plate below, in the same column, when the line below has one.
   v.rowIndex = 10;
   v.handleKey(k.DOWN);
-  assert.equal(v.rowIndex, 15, 'the first plate of the short line');
-  v.rowIndex = 11;
-  v.handleKey(k.DOWN);
-  assert.equal(v.rowIndex, 16, 'the second plate of the short line');
+  assert.equal(v.rowIndex, 15, 'the plate below, in the same column');
   // From the last line there is nothing below it: the input line takes it.
-  v.rowIndex = 16;
+  v.rowIndex = 15;
   v.handleKey(k.DOWN);
   assert.equal(v.zone, 'inputs', 'the input line took the focus');
   v.stop();
@@ -726,7 +749,7 @@ test('the band is sorted, without the live TV app, with the HDMI quick tile', ()
   assert.equal(items[0].input.sourceId, 'HDMI1');
   assert.equal(items[1].label, 'YouTube', 'the pinned apps come first, in the owner order');
   assert.equal(items[2].label, 'Netflix');
-  assert.equal(items.length, 5, 'the live TV app is not on the band');
+  assert.equal(items.length, 4, 'the live TV app is not on the band');
   assert.ok(!items.some(i => /TV Channels/i.test(i.label)), 'TV Channels is gone');
   // OK on the quick tile switches the source.
   v.rowIndex = 0;
@@ -971,7 +994,7 @@ test('the input line on the Home lists every input with its live state', () => {
   const tree = draw(f);
   assert.ok(texts(tree).includes('INPUTS'), 'the input line has its label');
   // The device name wins over the port name, the way the TV reports it.
-  for (const name of ['TV', 'PlayStation 5', 'Fire TV Stick']) {
+  for (const name of ['AV', 'PlayStation 5', 'Fire TV Stick']) {
     assert.ok(byLabel(tree, name), name + ' is listed');
   }
   assert.ok(texts(tree).includes('LIVE'));
@@ -991,6 +1014,52 @@ test('the input chips carry the build-time device render', () => {
   assert.notEqual(ps, hdmi, 'a named console gets its own render');
   assert.equal(v.inputArt({ sourceId: '', name: '' }), '');
   assert.equal(v.inputArt(null), '');
+  v.stop();
+});
+
+test('the ports are shown with a space in the number', () => {
+  const f = setup(), v = f.instance;
+  v.start();
+  assert.equal(v.sourceName({ sourceId: 'HDMI1', name: 'HDMI1' }), 'HDMI 1');
+  assert.equal(v.sourceName({ sourceId: 'HDMI3', name: 'HDMI3' }), 'HDMI 3');
+  // A name the owner set in the TV's own settings is left alone.
+  assert.equal(v.sourceName({ sourceId: 'HDMI2', name: 'HDMI2', rename: 'PlayStation 5' }),
+    'PlayStation 5');
+  // The id never changes: the switch to a port matches on it.
+  assert.equal(v.quickInput(), null, 'this list has no HDMI 1 to jump to');
+  assert.equal(v.sourceName({ sourceId: 'HDMI1', name: 'HDMI1' }), 'HDMI 1');
+  v.stop();
+});
+
+test('the casting entries and the share entries are out of the build', () => {
+  const f = setup(), v = f.instance;
+  v.start();
+  for (const id of ['TV', 'MusicSharing', 'AirPlay', 'AnyviewCast', 'Media']) {
+    assert.ok(!v.sources.some(s => s.sourceId === id), id + ' is out of the list');
+  }
+  v.stop();
+});
+
+test('the cast switch on the TV puts the casting entries back', () => {
+  const f = setup({ castFlags: 'airplay=1\nscreencast=1\n' }), v = f.instance;
+  v.start();
+  assert.deepEqual(v.sources.map(s => s.sourceId),
+    ['AVS', 'HDMI2', 'HDMI3', 'AirPlay', 'AnyviewCast'],
+    'the casting entries come back when the switch says so');
+  assert.ok(f.calls.some(c => c[0] === 'file:read' && c[1] === 'local/alvidaa_cast.flags' && c[2] === 8),
+    'the switch is read from /var');
+  v.stop();
+});
+
+test('the Home writes down what the TV reports and what the switch says', () => {
+  const f = setup({ castFlags: 'airplay=0\n' }), v = f.instance;
+  v.start();
+  const write = f.calls.filter(c => c[0] === 'storage:set' && c[1] === 'alvidaa_diag').at(-1);
+  assert.ok(write, 'the diagnostic is written');
+  const state = JSON.parse(write[2]);
+  assert.equal(state.cast.airplay, 0);
+  assert.equal(state.cast.api, 1, 'the file API answered');
+  assert.ok(state.ports.some(p => p.id === 'AnyviewCast'), 'the raw list is kept');
   v.stop();
 });
 
@@ -1061,6 +1130,25 @@ test('the movement is quick: the pans and the focus travel are short', () => {
   const spans = v._tweens.map(function (t) { return t.span; });
   assert.ok(spans.indexOf(150) !== -1, 'the drawer pan and the focus travel are short too');
   assert.ok(spans.every(function (s) { return s <= 150; }), 'and nothing on screen moves slowly');
+  v.stop();
+});
+
+test('the scroll moves evenly: every step is the same size', () => {
+  const f = setup({ frames: true }), v = f.instance, k = KEYS;
+  v.start();
+  v.apps = Array.from({ length: 16 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
+  const from = v.bandPan;
+  v.handleKey(k.DOWN);
+  const tween = v._tweens[0];
+  const distance = 173 - from;
+  // A quarter of the way through the pan the band must be a quarter of
+  // the way: an eased curve would already be over half way, and the
+  // scroll would read as a jump and a crawl.
+  tween.started = Date.now() - tween.span * 0.25;
+  f.frames.pop()();
+  const moved = v.bandPan - from;
+  assert.ok(Math.abs(moved - distance * 0.25) < 2,
+    'the band moves evenly - it is a quarter of the way, not more');
   v.stop();
 });
 
