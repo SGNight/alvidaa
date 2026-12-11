@@ -402,6 +402,34 @@ test('the row ends in the All Apps and Settings doors, and they open their panes
   v.stop();
 });
 
+test('the selector leaves the app row when the focus goes to the input line', () => {
+  // The owner, 2026-12-11: moving down off the last line of apps left the
+  // selector stuck on that app, and a second focus appeared on the input
+  // line.  The band kept drawing its ring because the ring was drawn from
+  // the app index alone, with no word on which zone held the focus.
+  const f = setup(), v = f.instance, k = KEYS;
+  v.start();
+  v.apps = Array.from({ length: 16 }, (_, i) => ({ appId: String(i), appName: 'App ' + i }));
+  const rings = (width) => flatten(draw(f)).filter(node => node.data && node.data.style &&
+    String(node.data.style.border || '').indexOf(width + ' solid rgba(125,211,252') === 0);
+  assert.equal(rings('2px').length, 1, 'the focused app carries the ring');
+  // DOWN off the last line of apps: there is nothing below it, so the
+  // focus goes to the input line under the band.
+  v.rowIndex = v.rowItems().length - 1;
+  v.handleKey(k.DOWN);
+  assert.equal(v.zone, 'inputs', 'the input line took the focus');
+  // The band pans down to the input line; the pan is a tween, so it is
+  // snapped here - a line that is still off screen is not drawn at all.
+  v.snapPan();
+  assert.equal(rings('2px').length, 0, 'the app row keeps no ring: the selector was stuck there');
+  assert.equal(rings('1px').length, 1, 'the focused input carries the ring instead');
+  // UP brings the focus back to the band, and the ring with it.
+  v.handleKey(k.UP);
+  assert.equal(v.zone, 'apps');
+  assert.equal(rings('2px').length, 1, 'the app row has the ring again');
+  v.stop();
+});
+
 test('the remote walks the app row and the input line', () => {
   const f = setup(), v = f.instance, k = KEYS;
   v.start();

@@ -1710,7 +1710,11 @@
             var col = index % cols;
             var row = Math.floor(index / cols);
             if (row < firstRow || row > lastRow) return;
-            var focused = vm.rowIndex === index;
+            // The focus belongs to ONE zone.  When the focus is on the
+            // input line, the band must not keep a ring on the app it came
+            // from: the owner saw the selector stuck on the third row while
+            // the input chip was lit (2026-12-11).
+            var focused = vm.zone === "apps" && vm.rowIndex === index;
             var name = item.label;
             var url = item.kind === "app" ? vm.appIcon(item.app) : "";
             // An input with a signal: the port is live.
