@@ -94,7 +94,12 @@ test('CLI starts without private firmware and shuts down its owned host renderer
 });
 test('alvidaa emulator supports sideloaded native app launch, log viewer, and in-UI removal',async t=>{
  const tv=new TVEmulator({alvidaa:true});t.after(()=>tv.close());tv.start();
- await until(()=>tv.displayReady&&tv.nativeUIState?.page===0&&tv.nativeUIState?.apps===2,15000);
+ // The first alvidaa frame is the slow one: the emulator prepares the
+ // assets (rsvg-convert) and renders it before it reports in. The budget is
+ // generous on purpose - the wait ends the moment the frame is there, and on
+ // a loaded CI runner the old 15 s was not enough, so the test timed out
+ // there while passing on an idle machine.
+ await until(()=>tv.displayReady&&tv.nativeUIState?.page===0&&tv.nativeUIState?.apps===2,60000);
  const tap=async(k,check)=>{const before=tv.frames;tv.key(k);await until(()=>tv.frames>before&&(!check||check()),5000);};
  // Launch native_starter from Apps grid and return cleanly.
  await tap('down',()=>tv.nativeUIState?.page===1);
