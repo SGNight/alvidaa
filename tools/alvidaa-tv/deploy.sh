@@ -57,12 +57,12 @@ DEFAULT_SHA=b0baa8acc5050145ea9d239e3890aae9fa81b6903deef4c936fc2c57f4e15589
 # the freeze: the system is read-only once the changes are in, so a
 # power cut cannot damage the files this project writes
 FREEZE=$BASE/alvidaa-freeze.sh
-FIXNET_SHA=7a4ec411b900be1ed15c2939c46a1d61db7919ffb3c712091624450441414c1d
+FIXNET_SHA=fbfd34505473a911793efb5546f6ded3c8f9d8cefbdf24d1513dd5ad2752ad24
 FREEZE_SHA=80bb56ed6650c8d5764c38ca79453d862c5e6a3ec73c860a90bd5979f5e7faf2
 
 # the hardening loop and the launcher that starts the daemon
 HARDENING=$BASE/alvidaa-hardening.sh
-HARDENING_SHA=6a30c8b03f8f22a475fe92d8b8a9174872ad93c3847678ad50dd48c9b0d40e36
+HARDENING_SHA=531e46fb6e23c65eaff09289c53dec016ddc616df61546a1efbe4558931d23eb
 LAUNCH_SHA=85e47a401e39eaf566f54fab720df5f4a6182e5176e421f3df05a5859b34571d
 
 # the state the daemon and the hardening loop share
