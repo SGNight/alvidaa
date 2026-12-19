@@ -35,7 +35,7 @@ NEWROOT=$BASE/vidaa-su-root
 NEWBIN=$NEWROOT/vidaa-su
 NEWTOK=$NEWROOT/vidaa-su.token
 NEWLAUNCH=$NEWROOT/vidaa-su-service.sh
-SU_SHA=f30294d85eafb165a4b8cc24d6545ea3d754252b75072c1084284339be0e04d9
+SU_SHA=5c00e90a5cffbe4555aab24137317702e69d7a7ba31185111337ed802b1aa959
 
 # the adblocker's filter and its updater
 #
