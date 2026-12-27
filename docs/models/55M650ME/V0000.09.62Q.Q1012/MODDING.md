@@ -89,6 +89,11 @@ written over them.
 
 ## 4. The hardening loop after an update (v15)
 
+**Status 2026-12-23:** the owner had the loop removed from the TV (finding
+24); the boot hook and the two service files are what run at boot now, and
+the clock/NTP duties the loop had moved into the hook (§13). The loop's own
+behaviour is kept here for the update/restore history.
+
 The loop restores the Home when an OTA puts the factory bundle back. It must
 not assume where the bundle lives — the 09.62 firmware moved it — so it
 resolves the path: the launcher's own switch script names the bundle it was
@@ -496,3 +501,211 @@ After a reboot the boot hook brings both back (see above); by hand it is:
 sh /var/local/alvidaa/usb-exfat.sh mount
 /bin/sh /var/local/alvidaa/media-exfat/tvfiles-start.sh start
 ```
+
+## 11. Build, push and revert the Home yourself
+
+Everything below goes through the host-side `vidaa-su` client over the
+command lane (port 2324); this unit has no SSH.
+
+### Build
+
+The builder concatenates the **pinned** stock bundle with the adapter, Home
+and route entry, and refuses a stock bundle whose sha256 differs from the
+one given. For 09.62 the stock is
+`a51d56327d8df64d66efaf487de7d50692e82998fb9c6dc28fbcf0735cfbb286`.
+
+```sh
+node tools/launcher-host/build-native-tvos.cjs \
+  firmware/55m650me/operationui-new/apps/launcher/js/app.js \
+  firmware/55m650me/candidate-tvos-09o.js \
+  a51d56327d8df64d66efaf487de7d50692e82998fb9c6dc28fbcf0735cfbb286
+md5sum firmware/55m650me/candidate-tvos-09o.js
+sha256sum firmware/55m650me/candidate-tvos-09o.js
+```
+
+The output must stay in the git-ignored `firmware/` tree or `/tmp` (it
+contains vendor bytes and is written 0600). The tree's build on 2026-12-27
+is **782 892 B**, md5 `853aac6238cd045c82dc35284d61680b`, sha256
+`789ce9f4c0b387055f71812b8225702436bb1e14d4bf6186cf9e4abba06d6a76`.
+The earlier 782 611 B build (md5 `5143901850acced5b2360a96d2e6e5b1`)
+differs only in comments and the `listApps` fallback, not in the launch
+path.
+
+### Push and switch
+
+```sh
+V="$HOME/vidaa-su/target/release/vidaa-su"
+H=192.168.31.107
+md5sum firmware/55m650me/candidate-tvos-09o.js | cut -d' ' -f1 > /tmp/candidate.md5
+$V --host $H push firmware/55m650me/candidate-tvos-09o.js \
+  /var/local/alvidaa/native-home/candidate-native-home.js 0600
+$V --host $H push /tmp/candidate.md5 \
+  /var/local/alvidaa/native-home/candidate.md5 0600
+$V --host $H exec '/bin/sh /var/local/alvidaa/native-home/switch-home.sh status'
+```
+
+`install` only accepts a live `app.js` equal to the stock md5; `switch`
+replaces one candidate with another and keeps the stock backup and the
+original cache backup. The mode runs detached because it stops the engine,
+swaps the bundle atomically, clears the JS cache and starts the engine:
+
+```sh
+$V --host $H exec 'setsid /bin/sh /var/local/alvidaa/native-home/switch-home.sh switch >/var/local/alvidaa/native-home/switch.out 2>&1 </dev/null &'
+# wait a few seconds, then:
+$V --host $H exec '/bin/sh /var/local/alvidaa/native-home/switch-home.sh status; cat /var/local/alvidaa/native-home/switch.done'
+```
+
+Done means `app.js md5` equals the candidate md5 and `switch.done` holds
+`OK mode=switch new=<pid>` (or `mode=install`). The script needs a live
+`hisenseUI` to capture its environment; if `status` prints no engine pid
+(after a soft reboot), start the engine first:
+`/usr/local/bin/secure_exec hisenseUI /opt/hisenseUI/startgui.sh`.
+For a first install from the stock Home use `install`; `switch` refuses
+without the cache backup that `install` takes.
+
+### Revert the Home to stock
+
+```sh
+$V --host $H exec 'setsid /bin/sh /var/local/alvidaa/native-home/switch-home.sh rollback >/var/local/alvidaa/native-home/switch.out 2>&1 </dev/null &'
+# check:
+$V --host $H exec '/bin/sh /var/local/alvidaa/native-home/switch-home.sh status'
+```
+
+`rollback` restores `/var/local/alvidaa/native-home/backup/app.js.stock`
+(the 09.62 stock, md5 `b4d0f0b81f08790e26f6586a5ece5bce`) as `305:909 0640`,
+**clears** `compiled_js` and `uncompiled_js` so the engine regenerates them
+from stock (restoring the old cache makes the stock Home black and
+striped), and restarts the engine. `status` then shows the stock md5 and
+phase `restored`.
+
+### Revert the whole root lane
+
+The Home rollback leaves the root hook and services in place. To go back
+to stock completely:
+
+1. `: > /var/local/otaTest.sh` — empty body disarms the boot hook; reboot.
+   (`/var/local/hook.off` stops the hook too but leaves the code on disk.)
+2. Remove our files under `/var/local`: `/var/local/alvidaa/`, the
+   `vidaa-su*` / `vidaa-adblocker*` binaries and service scripts, and the
+   clock/zone state. If the hook was backed up on this TV, restore
+   `/var/local/otaTest.sh.bak-tz-20261227` **before** step 1 if you only
+   wanted the timezone change gone.
+3. Restore the factory timezone:
+   `cat /var/local/etc/localtime.factory-bak > /var/local/etc/localtime;
+   rm -f /var/local/etc/.timezone /var/local/etc/.tz-budget /var/local/etc/.ntp-last`.
+4. Reboot. For a byte-exact `/APPS` teardown, restore p41 from the matching
+   firmware dump per §12 below; restoring p39 (`/var/local`) brings back the
+   dump's own copy of the hook too, so empty it again afterwards.
+
+## 12. Firmware: fetch (dump) and push back to stock
+
+The firmware images stay in the git-ignored `firmware/55m650me/` tree —
+3.6 GiB each. They are **device-identifying** (MAC in p33, provisioning and
+keys elsewhere): never commit them, never put them on a network, never
+flash them onto another TV. The images are a recovery safety net for this
+unit, not a distributable stock package.
+
+### Fetch: the read-only dump
+
+The dump tool is owner-run and lives outside the repo at
+`~/alvidaa-recovery/dump-firmware.py`. The TV dials the host over the
+reverse root channel (`bash /dev/tcp`, port 5555), one partition per
+connection; each partition is streamed with `dd if=/dev/mmcblk0pN
+bs=1048576` straight into a sparse image at its true sector offset.
+Afterwards the tool re-reads **every partition out of the finished image**
+and compares sha256 with the streamed hash before it reports success, and
+writes `.manifest.json` and `.img.sha256`.
+
+```sh
+python3 ~/alvidaa-recovery/dump-firmware.py firmware/55m650me \
+    <basename> docs/models/55M650ME/V0000.09.62Q.Q1012/firmware-map.json
+```
+
+The two dumps on file:
+
+| Firmware | Image | sha256 | Size |
+| --- | --- | --- | --- |
+| `V0000.09.62Q.Q1012` | `55m650me-V0000.09.62Q.Q1012.img` | `e9e36e18cdbafabd0a3934c40261c5ed7cb84c3a4df8ed4f70c076d66c537578` | 3 875 669 504 B |
+| `V0000.09.09C.P0930` | `55m650me-V0000.09.09C.P0930.img` | `b4aa1caace52b9f5da76a25b3752603d63f2ba017de34583b2ba8878630d3a4c` | 3 875 669 504 B |
+
+Verify before using either: `sha256sum -c
+firmware/55m650me/<name>.img.sha256`. The partition map (sizes, start
+sectors, sha256) is in [`firmware-map.json`](./firmware-map.json) for 09.62
+and [`../V0000.09.09C.P0930/firmware-map.json`](../V0000.09.09C.P0930/firmware-map.json)
+for 09.09. **The image has no partition table**: the first 4096 sectors
+(2 MiB, MBR/GPT) are not in any partition. Never write the image to
+`/dev/mmcblk0`; that zeros the table and the TV will not boot.
+
+### Push back to stock
+
+Raw eMMC writes are refused by the repo's never-touch rule (`raw-emmc`):
+the automated lane stops at staging the bytes. The actual write is
+**owner-run**, per partition, from a shell where the target is not
+mounted. The owner's recovery scripts for this unit are in
+`~/alvidaa-recovery/restore/` (`flash-p37.sh`, `flash-p41.sh` are the
+pattern; they are not in the repo), and
+`~/alvidaa-recovery/restore-to-stock.sh` is the lighter teardown that
+moves our runtime files to `/var/local/.trash-restore-20261217`, restores
+the four stock YouTube package files and the stock resolver/IPv6 state.
+It is **not** a full image flash.
+
+To restore a stock partition from a dump:
+
+1. Pick the dump matching the firmware you want to end on (the 09.62 dump
+   for `V0000.09.62Q.Q1012`; the 09.09 dump is a downgrade, not a
+   rollback). Verify the image sidecar first.
+2. Cut the partition region out of the image at
+   `start_sector * 512` with the exact `bytes` size from the map/manifest,
+   and verify its sha256 against the manifest.
+3. Push the staged region and the writer to the TV over `vidaa-su`, then
+   unmount the target filesystem (`/APPS` for p41, `/var/local` for p39,
+   `/usr/local` for p37) or restore from a shell without it mounted. The
+   writer refuses a mounted partition, a wrong size, a wrong hash, or a
+   whole device, asks for `FLASH`, writes with
+   `dd if=<part>.img of=/dev/mmcblk0pNN bs=512 conv=notrunc`, `sync`s, and
+   reads the partition back against the hash. A mismatch is a failure, not
+   a warning.
+4. Reboot. A partition restore under a live mount corrupts the filesystem;
+   the dump's p39 carries the root hook too — empty `/var/local/otaTest.sh`
+   after restoring it if the goal is stock.
+
+If the vendor pushes a new update and the dump no longer matches the
+running firmware, take a fresh dump **before** changing anything; an old
+image cannot roll back a firmware whose bytes you do not have.
+
+## 13. The clock, NTP and soft-reboot quirks on 09.62
+
+These are recorded with the measurements in
+[finding 47](./findings/47-the-clock-the-soft-reboot-and-the-missing-loop.md);
+the short operating form:
+
+- **Timezone.** The zone comes from `sh /var/local/tv-timezone.sh ensure`
+  (detected zone in `/var/local/etc/.timezone`, copied from
+  `/usr/share/zoneinfo/<zone>` over `/var/local/etc/localtime`). After the
+  09.62 update the file was GMT0 while both `.timezone` and the vendor
+  setting (`kilby.sl2.i32.datetime.timezone.id` = 19800, stored as
+  `datetime/timezoneid` in `/var/local/kilby/loreg-kilby*.dat`) said
+  IST. `date` follows the file; `hisenseUI`'s `Date` caches the zone at
+  engine start, so the Home clock changes only after an engine restart or
+  reboot. When `tvmain` comes up, the vendor writer replaces localtime with
+  its own 121 B `TZif2` +05:30 file (`md5 c15b1a94…`, owner `root:root`),
+  which agrees with the setting.
+- **The hardening loop is gone (2026-12-23), so the boot hook does the
+  clock.** `/var/local/otaTest.sh` runs `tv-timezone.sh ensure`
+  synchronously and, in a background subshell, waits for the network with
+  `sntp -q time.google.com` (5 s steps, up to 10 min), then starts
+  `setsid /var/local/bin/timeout 300 /usr/local/bin/busybox ntpd -n -d -p
+  time.google.com`. Busybox `ntpd -q` is a trap: it exits 0 **without**
+  setting the clock (finding 27); toybox `/var/local/bin/sntp -s` works
+  too, but the detached busybox ntpd is what the old loop used. The hook
+  backup is `/var/local/otaTest.sh.bak-tz-20261227`.
+- **Soft reboot (`/bin/reboot`) is not a power cycle.** It can leave
+  `/usr/local/bin/tvmain` gone (`-D` and
+  `/usr/local/scripts/start-tvmain.sh` fail; start it plain after moving
+  `/var/run/dvb/dvbtrace.socket` aside) and can leave `/basic/app_man`
+  gone (`cd /basic; /basic/app_man -c /basic/am_config -input_fifo &`).
+  Without `tvmain`, apps do not launch or play audio and the HAL screenshot
+  returns no file. `switch-home.sh` also needs a live `hisenseUI`; start it
+  with `/usr/local/bin/secure_exec hisenseUI /opt/hisenseUI/startgui.sh`
+  first if the engine is dead. A power cycle restores the boot state
+  normally.

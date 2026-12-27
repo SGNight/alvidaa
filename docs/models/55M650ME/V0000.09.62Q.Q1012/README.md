@@ -72,11 +72,17 @@ the old candidate would have been built on a stale base):
 stock   firmware/55m650me/operationui-new/apps/launcher/js/app.js
         323 599 B, sha256 a51d56327d8df64d66efaf487de7d50692e82998fb9c6dc28fbcf0735cfbb286
 ours    firmware/55m650me/candidate-tvos-09o.js
-        782 611 B, md5 5143901850acced5b2360a96d2e6e5b1,
-        sha256 001b68fc911fca99613fedb91e956cc7e48623c2a47b80aec5046a61f7defd88
+        782 892 B, md5 853aac6238cd045c82dc35284d61680b,
+        sha256 789ce9f4c0b387055f71812b8225702436bb1e14d4bf6186cf9e4abba06d6a76
 live    /APPS/pkgs/tv.vidaa.app.operationui/CHA/apps/launcher/js/app.js
         owner 305:909, mode 0640 (the ownership the 09.62 stock ships with)
 ```
+
+The earlier documented build (commit `725a6ff`) was 782 611 B, md5
+`5143901850acced5b2360a96d2e6e5b1`, sha256
+`001b68fc911fca99613fedb91e956cc7e48623c2a47b80aec5046a61f7defd88`.
+The difference is comments and the `listApps` fallback only — the launch
+path is unchanged.
 
 The adapter (`tools/launcher-host/native-platform.js`) asks the **older**
 key first and falls back to the newer one, so one adapter serves both
@@ -91,12 +97,124 @@ rollback lands on the firmware that is actually running.
 
 - `/bin/sh /var/local/alvidaa/native-home/switch-home.sh rollback` — the stock
   Home is back, the JS caches are cleared and the engine restarts.
-- The hardening loop (v15) restores the Home by itself after an update: it
-  resolves the launcher bundle path instead of assuming one, so it keeps
-  working when the firmware moves it again.
+- The hardening loop that used to restore the Home and keep the clock synced
+  was **removed on 2026-12-23** (finding 24); what remains at boot is the
+  boot hook and the two service files. Details of the clock hook are below.
 - `sh /var/local/alvidaa/usb-exfat.sh unmount` — the exFAT stick is unmounted
   and the driver stops; delete `/var/local/alvidaa/mount.exfat-fuse` and
   `usb-exfat.sh` and nothing of ours is left on the TV.
+
+## The clock, the timezone and the NTP hook
+
+On 2026-12-27 the Home clock was still UTC while the TV and host were IST.
+The UTC epoch was exact; `/var/local/etc/localtime` was a 111 B **GMT0**
+file (`md5 e7577ad74319a942781e7153a97d7690`) left by the update, while
+`/var/local/etc/.timezone` said `Asia/Kolkata` and the vendor settings
+store (`/var/local/kilby/loreg-kilby*.dat`) already had
+`datetime/timezoneid 19800` (+05:30) and `autotime 1`. The factory backup
+`/var/local/etc/localtime.factory-bak` is the 259 B Myanmar `BURT` file
+(+06:30).
+
+Why nothing fixed it: the hardening loop used to call
+`sh /var/local/tv-timezone.sh ensure` and sync NTP hourly; it was removed
+on 2026-12-23, so after a boot the zone stayed whatever the image carried.
+`NTP` sets the clock, not the offset.
+
+The fix has two parts:
+
+- On the TV, `sh /var/local/tv-timezone.sh ensure` copies
+  `/usr/share/zoneinfo/Asia/Kolkata` (220 B, md5
+  `16a0b637c31e7e480cfccfc46dd75d67`) over
+  `/var/local/etc/localtime`. `date` reads IST immediately, but the
+  **running `hisenseUI` keeps the zone it cached at start** — the Home
+  clock stays UTC until the engine restarts or the TV reboots.
+- The boot hook `/var/local/otaTest.sh` now re-applies the zone and runs
+  the NTP sync itself. Old hook md5 `af347c620f0374748dfde9fab21010c7`
+  was backed up to `/var/local/otaTest.sh.bak-tz-20261227`; new md5
+  `1b64b04a72909411a105c0bfe896d252`. The added block:
+
+  ```sh
+  [ -x $BASE/tv-timezone.sh ] && sh $BASE/tv-timezone.sh ensure >> $LOG 2>&1
+  (
+    i=0
+    while [ $i -lt 120 ]; do
+      /var/local/bin/sntp -q time.google.com >/dev/null 2>&1 && break
+      i=$((i+1))
+      sleep 5
+    done
+    if [ -x /usr/local/bin/busybox ]; then
+      setsid /var/local/bin/timeout 300 /usr/local/bin/busybox ntpd -n -d -p time.google.com >> $LOG 2>&1 < /dev/null &
+    fi
+  ) &
+  ```
+
+  The NTP traps: busybox **`ntpd -q` returns without setting the clock**
+  (finding 27); the detached `ntpd -n -d` form sets it, as does toybox
+  `sntp -s`. `rc.local` runs before WiFi is up, so the loop waits for the
+  network with `sntp -q` (5 s steps, up to 10 min) first.
+
+Verified across a controlled reboot: `date` came back IST, the hook logged
+`tv-timezone: the zone in force is Asia/Kolkata` and `ntpd: reply from
+216.239.35.8: offset:+0.029...`, and the Home clock showed IST at
+`09:29` (the engine had restarted with the corrected zone). Once `tvmain`
+was started, the vendor's own writer replaced localtime with a 121 B
+`TZif2` file for +05:30 (`md5 c15b1a9402ce19ee4422087cd451f0d5`,
+owner `root:root`) — same offset, so the settings store and the system
+agree.
+
+Teardown: restore the hook from `/var/local/otaTest.sh.bak-tz-20261227`,
+`cat /var/local/etc/localtime.factory-bak > /var/local/etc/localtime`,
+`rm /var/local/etc/.timezone /var/local/etc/.tz-budget /var/local/etc/.ntp-last`,
+and reboot. Details: [finding 47](./findings/47-the-clock-the-soft-reboot-and-the-missing-loop.md).
+
+## After a soft reboot: tvmain, app_man and the UI engine
+
+A soft reboot (`/bin/reboot`) is **not** a power cycle on this model:
+
+- `/usr/local/bin/tvmain` starts at boot, does its housekeeping and exits
+  after ~31 s; after a soft reboot it does not come back. Without it apps
+  do not launch/play audio and the HAL screenshot writes no file
+  (`hisenseUI` can still be running). `tvmain -D` fails with `bind: :
+  Address already in use` / `Detaching failed`, and
+  `/usr/local/scripts/start-tvmain.sh` uses `-D`, so it fails too. The
+  recipe that works is the plain run after moving the socket aside:
+
+  ```sh
+  mv /var/run/dvb/dvbtrace.socket /var/local/root-only/dvbtrace.socket.stale.$(date +%s)
+  setsid /usr/local/bin/tvmain > /var/local/root-only/tvmain.log 2>&1 < /dev/null &
+  ```
+
+- `/basic/app_man` can also be missing after a soft reboot; start it the
+  way `/basic/autorun.sh` does:
+  `cd /basic; /basic/app_man -c /basic/am_config -input_fifo &`.
+- If the Home engine is dead or the screen stays black, start it through
+  the platform's own gate:
+  `/usr/local/bin/secure_exec hisenseUI /opt/hisenseUI/startgui.sh`
+  (label **and** path; one argument does nothing).
+- `switch-home.sh` captures the engine's environment from the live
+  `hisenseUI`; with no live engine it fails with `cannot capture engine
+  env`. Start the engine first, then rerun the switch.
+
+A power cycle (remote power key or mains) restores the boot state where
+`tvmain` stays up; use that when the TV is in front of you. Details:
+findings [22](./findings/22-the-launcher-that-could-not-come-back-and-the-tvmain-service.md),
+[24](./findings/24-the-player-the-empty-catalogue-and-the-hardening-loop.md)
+and [47](./findings/47-the-clock-the-soft-reboot-and-the-missing-loop.md).
+
+## Build, push, revert and firmware recovery yourself
+
+The full host-side procedure is in [MODDING.md](./MODDING.md):
+
+- build the tvOS Home with `tools/launcher-host/build-native-tvos.cjs`
+  against the pinned 09.62 stock sha256, push the candidate and its md5
+  with `vidaa-su`, then run `switch-home.sh switch` (or `install` from
+  stock);
+- revert the Home with `switch-home.sh rollback` (or revert the whole root
+  lane: empty `otaTest.sh`, remove our `/var/local` files, restore the
+  factory zone);
+- fetch/verify the stock firmware dumps in `firmware/55m650me/` and push
+  a stock image back **per partition** (never the whole device, never the
+  first 2 MiB).
 
 ## The "Network Error" in every app
 
